@@ -1,0 +1,209 @@
+/* Team page: sign in, pick from the host's menu, see the party board */
+(function () {
+  const S = { data: null, editKey: null, sel: {}, note: '', mode: 'pick', busy: false };
+  const card = T.$('#main-card');
+  const SKIP = 'Skip';
+
+  T.applyVibe(0);
+  T.confetti(30);
+
+  /** "We got our *first* win" → highlighted words between asterisks */
+  const headlineHtml = (h) => T.esc(h || 'Party time!').replace(/\*(.+?)\*/g, '<span class="hl">$1</span>');
+
+  const summary = (picks) => {
+    if (!picks) return null;
+    const items = [];
+    Object.keys(picks).forEach((s) => picks[s].forEach((x) => { if (x !== SKIP) items.push(x); }));
+    return items.length ? items.join(' · ') : 'Skipping';
+  };
+  const me = () => S.data && S.data.user;
+  const rowFor = (key) => S.data.responses.find((r) => r.key === key);
+
+  /* ───── welcome (signed out) ───── */
+  function welcome() {
+    T.header({ page: 'team' });
+    card.innerHTML =
+      '<div class="row between pop" style="gap:24px">' +
+      '<div class="stack" style="gap:8px;flex:1 1 360px"><h2 style="font-size:32px">Hey there, snack lover!</h2>' +
+      '<p class="muted" style="margin:0;font-size:16px;line-height:1.5">Sign in with your Semtitans account so we know it’s you. Only you can change your own pick.</p></div>' +
+      '<div class="signin"></div></div>';
+    T.renderSignIn(T.$('.signin', card), load);
+  }
+  T.onAuthError = (err) => { T.toast(err.message, true); S.data = null; welcome(); };
+
+  /* ───── data ───── */
+  async function load(quiet) {
+    if (!quiet) T.loading(card, 'Fetching the party…');
+    try {
+      const data = await T.api('event', { eventId: T.param('event') || undefined });
+      S.data = data;
+      if (!S.editKey) S.editKey = data.user.email;
+      T.header({ page: 'team', user: data.user, perms: data.perms });
+      if (!data.event) return noEvent();
+      T.applyVibe(data.event.vibe);
+      renderHero();
+      if (!quiet || (data.event.closed && S.mode === 'pick')) startEdit(S.editKey, true);
+      else if (S.mode === 'done') renderCard();
+      renderBoard();
+    } catch (err) {
+      if (err.code === 'signin' || err.code === 'domain' || err.code === 'left') return;
+      if (!quiet) T.errorBox(card, err);
+    }
+  }
+
+  function noEvent() {
+    T.$('#headline').innerHTML = 'No party <span class="hl">right now</span>';
+    T.$('#subline').textContent = 'When someone plans the next one, it will show up here.';
+    T.$('#badge-wrap').hidden = true;
+    T.$('#board-wrap').hidden = true;
+    const p = S.data.perms;
+    card.innerHTML = '<div class="stack pop"><h2 style="font-size:30px">Nothing on the menu yet</h2><p class="muted" style="margin:0">Check back soon.</p>' +
+      (p.create ? '<a class="btn btn-lime" style="align-self:flex-start" href="host.html?new=1">Plan a party</a>' : '') + '</div>';
+  }
+
+  function renderHero() {
+    const d = S.data, ev = d.event;
+    T.$('#headline').innerHTML = headlineHtml(ev.headline);
+    const host = T.firstName(ev.hostName);
+    const close = T.fmtTime(ev.closeAt), start = T.fmtTime(ev.startAt);
+    T.$('#subline').innerHTML = ev.closed
+      ? T.esc(host) + ' is hosting <strong>' + T.esc(ev.title) + '</strong>. Orders are closed now' + (start ? '. See you at <strong>' + T.esc(start) + '</strong>!' : '.')
+      : T.esc(host) + ' is hosting <strong>' + T.esc(ev.title) + '</strong>. Pick from the menu' + (close ? ' before <strong>' + T.esc(close) + '</strong>' : '') + '.' + (start ? ' We eat at <strong>' + T.esc(start) + '</strong>.' : '');
+    T.$('#sticker').textContent = ev.closed ? 'Orders are closed' : 'It’s party o’clock!';
+    T.$('#badge-wrap').hidden = false;
+    T.$('#answered').textContent = d.answered;
+    T.$('#answered-of').innerHTML = 'of ' + d.total + ' snackers<br>are in';
+    document.title = ev.title + ' – Semtitans Treats';
+  }
+
+  /* ───── pick / done ───── */
+  function startEdit(key, fromLoad) {
+    const r = rowFor(key);
+    S.editKey = key;
+    S.sel = {};
+    S.note = r ? r.note || '' : '';
+    S.touched = false;
+    if (r && r.picks) Object.keys(r.picks).forEach((k) => { S.sel[k] = r.picks[k].slice(); });
+    const answered = r && r.picks;
+    S.mode = (answered && fromLoad) || S.data.event.closed ? 'done' : 'pick';
+    renderCard();
+    if (!fromLoad) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function renderCard() {
+    const d = S.data, ev = d.event, u = me();
+    const r = rowFor(S.editKey);
+    const isGuest = S.editKey.indexOf('guest:') === 0;
+    const who = isGuest ? (r ? r.name : 'your guest') : (S.editKey === u.email ? u.name : (r ? r.name : S.editKey));
+    if (S.mode === 'done') {
+      const sum = r && r.picks ? summary(r.picks) : null;
+      card.innerHTML = '<div class="stack pop" style="align-items:center;text-align:center;gap:12px;padding:8px 0">' +
+        '<div class="row" aria-hidden="true" style="gap:8px"><span style="width:14px;height:14px;border-radius:50%;background:var(--pink)"></span><span style="width:14px;height:14px;background:var(--sun);transform:rotate(45deg)"></span><span style="width:14px;height:14px;border-radius:50%;background:var(--c1)"></span></div>' +
+        (sum
+          ? '<h2 style="font-size:42px">' + (isGuest ? T.esc(who) + ' is all set!' : 'Woohoo, ' + T.esc(T.firstName(who)) + '!') + '</h2>' +
+            '<p class="muted" style="margin:0;font-size:18px;max-width:520px;line-height:1.5">' + (sum === 'Skipping' ? 'Skipping this one. See you at the party anyway!' : 'Locked in: <strong style="color:var(--ink)">' + T.esc(sum) + '</strong>' + (r.note ? ', plus “' + T.esc(r.note) + '”' : '') + '. See you at the party!') + '</p>'
+          : '<h2 style="font-size:36px">Orders are closed</h2><p class="muted" style="margin:0;font-size:17px">You didn’t pick anything this time. Ask ' + T.esc(T.firstName(ev.hostName)) + ' if you still want something.</p>') +
+        '<div class="row" style="justify-content:center">' +
+        (!ev.closed ? '<button class="btn btn-ghost" id="change">Change ' + (isGuest ? 'their' : 'my') + ' pick</button>' : '') +
+        (S.editKey !== u.email ? '<button class="btn btn-soft" id="back-me">Back to my pick</button>' : '') +
+        '</div></div>';
+      const c = T.$('#change'); if (c) c.onclick = () => { S.mode = 'pick'; renderCard(); };
+      const b = T.$('#back-me'); if (b) b.onclick = () => startEdit(u.email);
+      return;
+    }
+    const counts = d.counts || {};
+    let html = '<div class="stack pop" style="gap:24px"><div class="stack" style="gap:4px">' +
+      '<h2 style="font-size:32px">' + (isGuest ? 'What would ' + T.esc(who) + ' like?' : S.editKey === u.email ? 'Hi ' + T.esc(T.firstName(u.name)) + '! What are you craving?' : 'Picking for ' + T.esc(who)) + '</h2>' +
+      '<span class="muted" style="font-size:15px">Here’s the menu ' + T.esc(T.firstName(ev.hostName)) + ' set' + (isGuest ? '. You added this guest, so you choose for them.' : '.') + '</span></div>';
+    if (!ev.menu.length || !ev.menu.some((s) => s.items.length)) html += '<p class="muted">The host hasn’t added anything to the menu yet. Check back soon.</p>';
+    ev.menu.forEach((sec, si) => {
+      if (!sec.items.length) return;
+      const chosen = S.sel[sec.name] || [];
+      html += '<fieldset class="stack" style="gap:10px;border:none;padding:0;margin:0"><legend class="sec-head" style="padding:0;margin-bottom:10px"><h3 style="display:inline">' + T.esc(sec.name) + '</h3> <span class="pill">' + (sec.multi ? 'Pick any' : 'Pick one') + '</span></legend><div class="items">';
+      sec.items.concat([SKIP]).forEach((it) => {
+        const n = counts[sec.name + '|' + it] || 0;
+        html += '<button type="button" class="item' + (it === SKIP ? ' skip' : '') + '" aria-pressed="' + (chosen.indexOf(it) >= 0) + '" data-s="' + si + '" data-i="' + T.esc(it) + '"><strong>' + T.esc(it) + '</strong><small>' + (it === SKIP ? 'Not for me' : n + ' picked so far') + '</small></button>';
+      });
+      html += '</div></fieldset>';
+    });
+    if (ev.settings.allowNote) {
+      html += '<div class="field"><label for="note">Anything to add? <span class="muted" style="font-weight:400">(optional)</span></label><input class="input" id="note" maxlength="160" placeholder="Less spicy, no onion, extra chutney…" value="' + T.esc(S.note) + '"></div>';
+    }
+    html += '<div class="row"><button class="btn btn-lime btn-big" id="submit">Count me in!</button>' +
+      (r && r.picks ? '<button class="btn btn-soft" id="cancel">Cancel</button>' : '') +
+      '<span class="muted" style="font-size:14px">You can change it until orders close.</span></div></div>';
+    card.innerHTML = html;
+
+    T.$$('.item', card).forEach((b) => b.addEventListener('click', () => {
+      const sec = ev.menu[Number(b.dataset.s)], it = b.dataset.i;
+      let cur = (S.sel[sec.name] || []).slice();
+      if (it === SKIP) cur = cur[0] === SKIP ? [] : [SKIP];
+      else if (sec.multi) { cur = cur.filter((x) => x !== SKIP); const i = cur.indexOf(it); if (i >= 0) cur.splice(i, 1); else cur.push(it); }
+      else cur = cur[0] === it ? [] : [it];
+      S.sel[sec.name] = cur; S.touched = true;
+      T.$$('.item[data-s="' + b.dataset.s + '"]', card).forEach((x) => x.setAttribute('aria-pressed', String(cur.indexOf(x.dataset.i) >= 0)));
+    }));
+    const note = T.$('#note'); if (note) note.addEventListener('input', () => { S.note = note.value; S.touched = true; });
+    const cancel = T.$('#cancel'); if (cancel) cancel.onclick = () => { S.mode = 'done'; renderCard(); };
+    T.$('#submit').addEventListener('click', submit);
+  }
+
+  async function submit() {
+    if (S.busy) return;
+    const any = Object.keys(S.sel).some((k) => S.sel[k].length);
+    if (!any) return T.toast('Tap something on the menu first (or Skip).', true);
+    S.busy = true;
+    const btn = T.$('#submit'); btn.disabled = true; btn.textContent = 'Saving…';
+    try {
+      await T.api('savePick', { eventId: S.data.event.id, key: S.editKey, picks: S.sel, note: S.note });
+      T.burst();
+      S.touched = false;
+      await load(true);
+      S.mode = 'done'; renderCard();
+    } catch (err) {
+      T.toast(err.message, true);
+      btn.disabled = false; btn.textContent = 'Count me in!';
+    } finally { S.busy = false; }
+  }
+
+  /* ───── party board ───── */
+  function renderBoard() {
+    const d = S.data, ev = d.event, u = me();
+    const wrap = T.$('#board-wrap');
+    const list = d.responses.slice().sort((a, b) => (b.mine - a.mine) || String(a.name).localeCompare(String(b.name)));
+    wrap.hidden = list.length === 0;
+    const gf = T.$('#guest-form');
+    gf.hidden = !(d.perms.guest && ev.settings.allowGuests && !ev.closed);
+    T.$('#board').innerHTML = list.map((r) => {
+      const sum = summary(r.picks);
+      const cls = sum ? (sum === 'Skipping' ? 'p skip' : 'p') : 'p wait';
+      const tag = r.key === u.email ? 'You' : r.guest && r.owner === u.email ? 'Your guest' : '';
+      const inner = '<span class="avatar" style="background:' + T.avatarColor(r.key) + '">' + T.esc(T.initials(r.name)) + '</span>' +
+        '<span class="t"><span class="n">' + T.esc(r.name) + (r.guest ? ' (guest)' : '') + '</span><span class="' + cls + '">' + T.esc(sum || 'Still deciding…') + '</span></span>' +
+        (tag ? '<span class="youtag">' + tag + '</span>' : (r.editable ? '<span class="youtag" style="background:var(--sun)">Edit</span>' : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#8FA8AE" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Locked"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>'));
+      return r.editable
+        ? '<button type="button" class="bcard' + (r.mine ? ' mine' : '') + '" data-key="' + T.esc(r.key) + '" aria-label="Change ' + T.esc(r.name) + '’s pick">' + inner + '</button>'
+        : '<div class="bcard' + (r.mine ? ' mine' : '') + '">' + inner + '</div>';
+    }).join('');
+    T.$$('#board button.bcard').forEach((b) => b.addEventListener('click', () => startEdit(b.dataset.key)));
+  }
+
+  T.$('#guest-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const input = T.$('#guest-name');
+    const name = input.value.trim();
+    if (!name) return T.toast('Type your guest’s name first.', true);
+    try {
+      const g = await T.api('addGuest', { eventId: S.data.event.id, name: name });
+      input.value = '';
+      T.toast(name + ' added. Now pick for them!');
+      await load(true);
+      startEdit(g.key);
+    } catch (err) { T.toast(err.message, true); }
+  });
+
+  // keep the board fresh while the page is open
+  setInterval(() => { if (S.data && S.data.event && !document.hidden && !S.busy) load(true); }, 20000);
+
+  if (T.token()) load(); else welcome();
+})();

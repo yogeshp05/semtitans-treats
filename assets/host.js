@@ -1,0 +1,245 @@
+/* Host dashboard: totals, order list, reminders, customize, new events */
+(function () {
+  const app = T.$('#app');
+  const S = { events: [], data: null, form: null, vibe: 0, newTypes: ['snacks'] };
+  const SKIP = 'Skip';
+  const siteUrl = (id) => location.href.replace(/host\.html.*$/, '') + 'index.html?event=' + encodeURIComponent(id);
+
+  T.requireSignIn(app, start, { title: 'Host sign-in', text: 'Sign in with your Semtitans account to run your party.' });
+
+  async function start() {
+    T.loading(app, 'Loading your parties…');
+    try {
+      const events = await T.api('events');
+      S.events = events;
+      const wantNew = T.param('new') === '1';
+      let id = T.param('event');
+      if (!id) { const mine = events.find((e) => e.can.orders && !e.closed) || events.find((e) => e.can.orders); id = mine && mine.id; }
+      if (wantNew || !id) {
+        const me = await T.api('me');
+        T.header({ page: 'host', user: me.user, perms: me.perms });
+        S.data = { user: me.user, perms: me.perms };
+        return me.perms.create ? renderNew() : noAccess(me);
+      }
+      await loadEvent(id);
+    } catch (err) { if (err.code !== 'signin') T.errorBox(app, err); }
+  }
+
+  async function loadEvent(id, quiet) {
+    if (!quiet) T.loading(app, 'Loading the party…');
+    const d = await T.api('event', { eventId: id });
+    S.data = d;
+    T.header({ page: 'host', user: d.user, perms: d.perms });
+    if (!d.event) return noAccess(d);
+    if (!(d.event.can.orders || d.event.can.custom || d.event.can.menu)) return noAccess(d);
+    S.vibe = d.event.vibe;
+    T.applyVibe(S.vibe);
+    history.replaceState(null, '', 'host.html?event=' + encodeURIComponent(d.event.id));
+    render();
+  }
+
+  function noAccess(d) {
+    app.innerHTML = '<div class="card stack" style="max-width:640px;margin:20px auto"><h2>You’re not hosting anything</h2><p class="muted" style="margin:0">Only hosts can see this page. ' +
+      (d.perms && d.perms.create ? 'You can plan a new party.' : 'Ask a Super Admin for host access if you’d like to throw a party.') + '</p><div class="row">' +
+      (d.perms && d.perms.create ? '<a class="btn btn-lime" href="host.html?new=1">Plan a party</a>' : '') + '<a class="btn btn-soft" href="index.html">Go to the team page</a></div></div>';
+  }
+
+  /* ───── new party ───── */
+  function renderNew() {
+    const types = Object.keys(T.templates);
+    app.innerHTML =
+      '<div class="stack" style="max-width:820px;margin:0 auto;gap:24px">' +
+      '<div class="stack" style="gap:6px"><span class="muted" style="font-weight:600">New party</span><h1 style="font-size:clamp(32px,4vw,46px)">Let’s plan a party!</h1></div>' +
+      '<form class="card stack" id="new-form" style="box-shadow:0 10px 0 #FFF1BF">' +
+      '<div class="field"><label for="n-title">Party name</label><input class="input" id="n-title" required maxlength="80" placeholder="e.g. Diwali lunch, Friday snacks"></div>' +
+      '<div class="field"><label for="n-head">Headline on the team page</label><input class="input" id="n-head" maxlength="140" placeholder="e.g. We hit our *Q3 target*!"><span class="muted" style="font-size:13px">Put *stars* around words to make them pop in colour.</span></div>' +
+      '<div class="row" style="align-items:flex-start"><div class="field" style="flex:1 1 220px"><label for="n-close">Orders close</label><input class="input" type="datetime-local" id="n-close" value="' + T.todayAt('16:30') + '"></div>' +
+      '<div class="field" style="flex:1 1 220px"><label for="n-start">Party starts</label><input class="input" type="datetime-local" id="n-start" value="' + T.todayAt('17:30') + '"></div></div>' +
+      '<div class="stack" style="gap:10px"><span class="label">What kind of party is it? <span class="muted" style="font-weight:400">Pick as many as you like.</span></span><div class="row" id="n-types">' +
+      types.map((k) => '<button type="button" class="type-chip" data-k="' + k + '" aria-pressed="' + (S.newTypes.indexOf(k) >= 0) + '"><span class="tick" aria-hidden="true">✓</span>' + T.esc(T.templates[k].label) + '</button>').join('') +
+      '</div><span class="muted" style="font-size:13px">This gives you a starter menu. You can change everything on the next screen.</span></div>' +
+      '<div class="row"><button class="btn btn-lime btn-big">Create & build the menu</button>' + (S.events.some((e) => e.can.orders) ? '<a class="btn btn-soft" href="host.html">Cancel</a>' : '') + '</div>' +
+      '</form></div>';
+    T.$$('#n-types .type-chip').forEach((b) => b.addEventListener('click', () => {
+      const k = b.dataset.k, i = S.newTypes.indexOf(k);
+      if (i >= 0) S.newTypes.splice(i, 1); else S.newTypes.push(k);
+      b.setAttribute('aria-pressed', String(i < 0));
+    }));
+    T.$('#new-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = T.$('#new-form .btn-lime'); btn.disabled = true; btn.textContent = 'Creating…';
+      let menu = [];
+      S.newTypes.forEach((k) => { menu = T.addTemplate(menu, k); });
+      try {
+        const r = await T.api('createEvent', { event: {
+          title: T.$('#n-title').value, headline: T.$('#n-head').value || T.$('#n-title').value,
+          closeAt: T.$('#n-close').value, startAt: T.$('#n-start').value, vibe: 0, menu: menu
+        } });
+        location.href = 'menu.html?event=' + encodeURIComponent(r.id) + '&fresh=1';
+      } catch (err) { T.toast(err.message, true); btn.disabled = false; btn.textContent = 'Create & build the menu'; }
+    });
+  }
+
+  /* ───── dashboard ───── */
+  function tallies() {
+    const d = S.data, ev = d.event;
+    const lines = [], max = Math.max(1, ...Object.values(d.counts || {}));
+    ev.menu.forEach((sec) => { sec.items.forEach((it) => { lines.push({ sec: sec.name, it: it, n: d.counts[sec.name + '|' + it] || 0 }); }); });
+    return { lines: lines, max: max };
+  }
+
+  function orderText() {
+    const d = S.data, ev = d.event;
+    let out = 'Order for ' + ev.title + '\n';
+    ev.menu.forEach((sec) => {
+      const got = sec.items.map((it) => [it, d.counts[sec.name + '|' + it] || 0]).filter((x) => x[1] > 0);
+      if (got.length) out += '\n' + sec.name + '\n' + got.map((x) => x[0] + ' × ' + x[1]).join('\n') + '\n';
+    });
+    const notes = d.responses.filter((r) => r.note && r.picks);
+    if (notes.length) out += '\nNotes\n' + notes.map((r) => T.firstName(r.name) + ': ' + r.note).join('\n') + '\n';
+    return out.trim();
+  }
+
+  function nudgeText() {
+    const p = S.data.pending;
+    if (!p.length) return '';
+    return p.map((n) => '@' + T.firstName(n)).join(' ') + ', the menu for ' + S.data.event.title + ' is waiting for you! Pick yours' +
+      (S.data.event.closeAt ? ' before ' + T.fmtTime(S.data.event.closeAt) : '') + ': ' + siteUrl(S.data.event.id);
+  }
+
+  function render() {
+    const d = S.data, ev = d.event, can = ev.can;
+    const tl = tallies();
+    const colors = ['#9DCC2F', '#FF7AA8', '#FFD23F', '#7FD3E8'];
+    const others = S.events.filter((e) => e.can.orders || e.can.custom || e.can.menu);
+    let bars = '';
+    ev.menu.forEach((sec, si) => {
+      if (!sec.items.length) return;
+      bars += '<h3 style="font-size:17px;font-weight:600;color:var(--teal);padding-top:6px">' + T.esc(sec.name) + '</h3>';
+      sec.items.forEach((it) => {
+        const n = d.counts[sec.name + '|' + it] || 0;
+        bars += '<div class="bar-row"><span class="lbl">' + T.esc(it) + '</span><div class="bar" role="img" aria-label="' + T.esc(it) + ': ' + n + '"><div style="width:' + Math.max(6, Math.round(n / tl.max * 100)) + '%;background:' + colors[si % 4] + '">' + n + '</div></div></div>';
+      });
+    });
+    bars += '<div class="bar-row"><span class="lbl">Skipping all</span><div class="bar"><div style="width:' + Math.max(6, Math.round(d.skipping / tl.max * 100)) + '%;background:#C9D8DC">' + d.skipping + '</div></div></div>';
+
+    const respRows = d.responses.filter((r) => r.picks).sort((a, b) => String(a.name).localeCompare(String(b.name))).map((r) => {
+      const items = []; Object.keys(r.picks).forEach((s) => r.picks[s].forEach((x) => { if (x !== SKIP) items.push(x); }));
+      return '<div class="person"><div class="who"><span class="avatar" style="background:' + T.avatarColor(r.key) + '">' + T.esc(T.initials(r.name)) + '</span><div class="stack" style="gap:0"><strong style="font-size:14px">' + T.esc(r.name) + (r.guest ? ' (guest)' : '') + '</strong>' +
+        (r.note ? '<span class="muted" style="font-size:12px">“' + T.esc(r.note) + '”</span>' : '') + '</div></div><span style="font-size:13px;font-weight:600">' + T.esc(items.length ? items.join(' · ') : 'Skipping') + '</span></div>';
+    }).join('');
+
+    app.innerHTML =
+      '<div class="stack" style="gap:24px">' +
+      '<div class="row between" style="align-items:flex-end">' +
+        '<div class="stack" style="gap:6px">' +
+          (others.length > 1 ? '<label class="sr" for="ev-pick">Choose a party</label><select class="input" id="ev-pick" style="height:40px;max-width:360px;font-weight:600">' + others.map((e) => '<option value="' + T.esc(e.id) + '"' + (e.id === ev.id ? ' selected' : '') + '>' + T.esc(e.title) + (e.closed ? ' (closed)' : '') + '</option>').join('') + '</select>' : '<span class="muted" style="font-weight:600">' + T.esc(ev.title) + ' · hosted by ' + T.esc(ev.hostName) + '</span>') +
+          '<h1 style="font-size:clamp(32px,4vw,46px)">Your party at a glance</h1>' +
+        '</div>' +
+        '<div class="row">' +
+          '<span class="pill ' + (ev.closed ? 'pill-closed' : 'pill-open') + '">' + (ev.closed ? 'Orders closed' : 'Taking orders' + (ev.closeAt && ev.settings.autoClose ? ' until ' + T.esc(T.fmtTime(ev.closeAt)) : '')) + '</span>' +
+          (can.orders ? '<button class="btn btn-ink" id="toggle-status">' + (ev.closed ? 'Reopen orders' : 'Close orders now') + '</button>' : '') +
+          (d.perms.create ? '<a class="btn btn-soft" href="host.html?new=1">+ New party</a>' : '') +
+        '</div>' +
+      '</div>' +
+      '<div class="cols">' +
+        '<div class="col-main">' +
+          '<div class="card stack" style="box-shadow:0 10px 0 #E9F5CF;gap:12px">' +
+            '<div class="row between"><h2>What people are craving</h2><div class="row"><span class="muted" style="font-size:14px">' + d.answered + ' of ' + d.total + ' answered</span>' + (can.menu ? '<a class="btn btn-sun btn-sm" href="menu.html?event=' + encodeURIComponent(ev.id) + '">Edit menu</a>' : '') + '</div></div>' +
+            (ev.menu.some((s) => s.items.length) ? bars : '<p class="muted">The menu is empty. ' + (can.menu ? '<a href="menu.html?event=' + encodeURIComponent(ev.id) + '">Build it now</a>.' : '') + '</p>') +
+          '</div>' +
+          '<div class="grid-auto" style="--min:290px;gap:20px">' +
+            '<div class="card-ink stack" style="gap:12px"><div class="row between"><h2 style="font-size:22px">Order list</h2><button class="btn btn-lime btn-sm" id="copy-order">Copy</button></div>' +
+              '<div class="order-box" id="order-text"></div><span style="font-size:13px;color:var(--mist)">Paste it into WhatsApp for the vendor.</span></div>' +
+            '<div class="card stack" style="background:#FFF1BF;gap:12px"><div class="row between"><h2 style="font-size:22px">Still deciding</h2>' + (d.pending.length ? '<button class="btn btn-ghost btn-sm" id="copy-nudge">Copy reminder</button>' : '') + '</div>' +
+              (d.pending.length ? '<div class="row" style="gap:6px">' + d.pending.map((n) => '<span class="pill" style="background:#fff">' + T.esc(n) + '</span>').join('') + '</div><div style="background:rgba(255,255,255,.7);border-radius:14px;padding:14px;font-size:14px;line-height:1.6;word-break:break-word" id="nudge-text"></div><span class="muted" style="font-size:13px">Paste it into Google Chat.</span>' : '<p style="margin:0;font-weight:600">Everyone has answered!</p>') +
+            '</div>' +
+          '</div>' +
+          '<div class="card stack" style="gap:10px"><div class="row between"><h2 style="font-size:22px">All picks</h2><button class="btn btn-soft btn-sm" id="csv">Download CSV</button></div>' + (respRows || '<p class="muted" style="margin:0">No picks yet.</p>') + '</div>' +
+        '</div>' +
+        '<aside class="col-side">' + (can.custom ? customizeHtml() : '') + '</aside>' +
+      '</div></div>';
+
+    T.$('#order-text').textContent = orderText();
+    const nt = T.$('#nudge-text'); if (nt) nt.textContent = nudgeText();
+    T.$('#copy-order').onclick = () => T.copy(orderText());
+    const cn = T.$('#copy-nudge'); if (cn) cn.onclick = () => T.copy(nudgeText());
+    T.$('#csv').onclick = downloadCsv;
+    const sel = T.$('#ev-pick'); if (sel) sel.onchange = () => loadEvent(sel.value).catch((e) => T.toast(e.message, true));
+    const ts = T.$('#toggle-status'); if (ts) ts.onclick = async () => {
+      ts.disabled = true;
+      try { await T.api('updateEvent', { eventId: ev.id, patch: { status: ev.closed ? 'open' : 'closed' } }); T.toast(ev.closed ? 'Orders reopened' : 'Orders closed'); await loadEvent(ev.id, true); }
+      catch (e) { T.toast(e.message, true); ts.disabled = false; }
+    };
+    if (can.custom) bindCustomize();
+  }
+
+  /* ───── customize ───── */
+  function customizeHtml() {
+    const ev = S.data.event, st = ev.settings;
+    const tog = (k, label) => '<button type="button" class="toggle" role="switch" data-k="' + k + '" aria-checked="' + !!st[k] + '"><span>' + label + '</span><span class="switch" aria-hidden="true"></span></button>';
+    return '<form class="card stack" id="cust" style="box-shadow:0 10px 0 #FFE3EE;gap:16px">' +
+      '<div class="stack" style="gap:4px"><h2 style="font-size:22px">Customize this party</h2><span class="muted" style="font-size:13px">Changes show on the team page after you save.</span></div>' +
+      '<div class="field"><label for="c-title">Party name</label><input class="input" id="c-title" maxlength="80" value="' + T.esc(ev.title) + '"></div>' +
+      '<div class="field"><label for="c-head">Headline</label><input class="input" id="c-head" maxlength="140" value="' + T.esc(ev.headline) + '"><span class="muted" style="font-size:12px">Put *stars* around words to make them pop.</span></div>' +
+      '<div class="field"><label for="c-close">Orders close</label><input class="input" type="datetime-local" id="c-close" value="' + T.esc(ev.closeAt) + '"></div>' +
+      '<div class="field"><label for="c-start">Party starts</label><input class="input" type="datetime-local" id="c-start" value="' + T.esc(ev.startAt) + '"></div>' +
+      '<div class="stack" style="gap:8px"><div class="row between"><span class="label">Party vibe</span><span class="muted" style="font-size:13px;font-weight:600" id="vibe-name">' + T.esc(T.vibes[S.vibe][0]) + '</span></div>' +
+      '<div class="swatches">' + T.vibes.map((v, i) => '<button type="button" class="swatch" data-v="' + i + '" aria-label="' + T.esc(v[0]) + '" aria-pressed="' + (i === S.vibe) + '" style="background:' + v[1] + '"></button>').join('') + '</div>' +
+      '<span class="muted" style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;margin-top:6px">Preview of the team page</span>' +
+      '<div class="vibe-preview"><span aria-hidden="true" style="position:absolute;top:10px;right:16px;width:10px;height:14px;background:var(--c1);transform:rotate(25deg)"></span><span aria-hidden="true" style="position:absolute;top:34px;right:46px;width:8px;height:8px;border-radius:50%;background:var(--c2)"></span>' +
+      '<span style="align-self:flex-start;background:var(--c2);color:var(--ink);font-family:var(--display);font-weight:600;font-size:11px;padding:3px 10px;border-radius:999px;transform:rotate(-2deg)">It’s party o’clock!</span>' +
+      '<span style="font-family:var(--display);font-weight:700;font-size:19px;line-height:1.15;max-width:230px" id="prev-head"></span>' +
+      '<span style="align-self:flex-start;background:var(--c1);color:var(--ink);font-family:var(--display);font-weight:600;font-size:13px;padding:7px 14px;border-radius:999px">Count me in!</span></div></div>' +
+      '<div class="stack" style="gap:0">' + tog('allowGuests', 'Let people add guests') + tog('showBoard', 'Show the party board to everyone') + tog('autoClose', 'Close orders automatically at closing time') + tog('allowNote', 'Let people add a short note') + '</div>' +
+      '<button class="btn btn-lime">Save changes</button>' +
+      '<button type="button" class="btn btn-danger btn-sm" id="del-ev" style="align-self:flex-start">Delete this party</button>' +
+      '</form>';
+  }
+
+  function bindCustomize() {
+    const ev = S.data.event;
+    S.dirty = false;
+    T.$('#cust').addEventListener('input', () => { S.dirty = true; });
+    T.$('#cust').addEventListener('click', (e) => { if (e.target.closest('.swatch, .toggle')) S.dirty = true; });
+    const prev = () => { T.$('#prev-head').innerHTML = T.esc(T.$('#c-head').value || ev.title).replace(/\*(.+?)\*/g, '<span style="color:var(--c1)">$1</span>'); };
+    prev();
+    T.$('#c-head').addEventListener('input', prev);
+    T.$$('#cust .swatch').forEach((b) => b.addEventListener('click', () => {
+      S.vibe = Number(b.dataset.v); T.applyVibe(S.vibe);
+      T.$$('#cust .swatch').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      T.$('#vibe-name').textContent = T.vibes[S.vibe][0];
+    }));
+    T.$$('#cust .toggle').forEach((b) => b.addEventListener('click', () => b.setAttribute('aria-checked', String(b.getAttribute('aria-checked') !== 'true'))));
+    T.$('#cust').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = T.$('#cust .btn-lime'); btn.disabled = true; btn.textContent = 'Saving…';
+      const settings = {}; T.$$('#cust .toggle').forEach((b) => { settings[b.dataset.k] = b.getAttribute('aria-checked') === 'true'; });
+      try {
+        await T.api('updateEvent', { eventId: ev.id, patch: { title: T.$('#c-title').value, headline: T.$('#c-head').value, closeAt: T.$('#c-close').value, startAt: T.$('#c-start').value, vibe: S.vibe, settings: settings } });
+        T.toast('Saved! The team page is updated.');
+        S.events = await T.api('events');
+        await loadEvent(ev.id, true);
+      } catch (err) { T.toast(err.message, true); btn.disabled = false; btn.textContent = 'Save changes'; }
+    });
+    T.$('#del-ev').addEventListener('click', async () => {
+      if (!window.confirm('Delete “' + ev.title + '” and everyone’s picks? This can’t be undone.')) return;
+      try { await T.api('deleteEvent', { eventId: ev.id }); location.href = 'host.html'; }
+      catch (err) { T.toast(err.message, true); }
+    });
+  }
+
+  function downloadCsv() {
+    const d = S.data, ev = d.event;
+    const q = (s) => '"' + String(s == null ? '' : s).replace(/"/g, '""') + '"';
+    const head = ['Name', 'Guest'].concat(ev.menu.map((s) => s.name)).concat(['Note']);
+    const rows = d.responses.map((r) => [r.name, r.guest ? 'Yes' : ''].concat(ev.menu.map((s) => (r.picks && r.picks[s.name] ? r.picks[s.name].join(', ') : (r.picks ? '' : 'Still deciding')))).concat([r.note]));
+    const csv = [head].concat(rows).map((r) => r.map(q).join(',')).join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' }));
+    a.download = ev.title.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') + '-picks.csv';
+    a.click();
+  }
+
+  setInterval(() => { if (S.data && S.data.event && !document.hidden && !S.dirty) loadEvent(S.data.event.id, true).catch(() => {}); }, 30000);
+})();
