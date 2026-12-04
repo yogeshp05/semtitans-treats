@@ -141,7 +141,12 @@ function rows_(name) {
   const cols = SHEETS[name];
   const out = sh.getRange(2, 1, n - 1, cols.length).getValues().map((r, i) => {
     const o = { _row: i + 2 };
-    cols.forEach((c, j) => { o[c] = r[j] instanceof Date ? r[j].toISOString() : r[j]; });
+    cols.forEach((c, j) => {
+      const v = r[j];
+      // Sheets turns "2026-12-04T16:30" into a date; read event times back as Indian wall-clock text
+      if (v instanceof Date) o[c] = (c === 'closeAt' || c === 'startAt') ? Utilities.formatDate(v, CONFIG.TIMEZONE, "yyyy-MM-dd'T'HH:mm") : v.toISOString();
+      else o[c] = v;
+    });
     return o;
   });
   MEMO[name] = out;
@@ -151,16 +156,17 @@ function findRow_(name, col, val) {
   const v = String(val).toLowerCase();
   return rows_(name).find((r) => String(r[col]).toLowerCase() === v) || null;
 }
+const asText_ = (c, v) => ((c === 'closeAt' || c === 'startAt') && v ? "'" + v : v);
 function append_(name, obj) {
   delete MEMO[name];
-  sheet_(name).appendRow(SHEETS[name].map((c) => (obj[c] === undefined ? '' : obj[c])));
+  sheet_(name).appendRow(SHEETS[name].map((c) => (obj[c] === undefined ? '' : asText_(c, obj[c]))));
 }
 function update_(name, row, obj) {
   delete MEMO[name];
   const cols = SHEETS[name];
   const sh = sheet_(name);
   const cur = sh.getRange(row, 1, 1, cols.length).getValues()[0];
-  const next = cols.map((c, j) => (obj[c] === undefined ? cur[j] : obj[c]));
+  const next = cols.map((c, j) => (obj[c] === undefined ? cur[j] : asText_(c, obj[c])));
   sh.getRange(row, 1, 1, cols.length).setValues([next]);
 }
 function deleteRow_(name, row) { delete MEMO[name]; sheet_(name).deleteRow(row); }

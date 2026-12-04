@@ -16,12 +16,12 @@ function makeSheet(name) {
   return {
     name, rows,
     getLastRow: () => rows.length,
-    appendRow: (r) => rows.push(r.slice()),
+    appendRow: (r) => rows.push(r.map((v) => (typeof v === 'string' && v[0] === "'" ? v.slice(1) : v))),
     setFrozenRows: () => {},
     deleteRow: (n) => rows.splice(n - 1, 1),
     getRange: (r, c, nr = 1, nc = 1) => ({
       getValues: () => rows.slice(r - 1, r - 1 + nr).map((row) => { const out = []; for (let j = 0; j < nc; j++) out.push(row[c - 1 + j] === undefined ? '' : row[c - 1 + j]); return out; }),
-      setValues: (vals) => vals.forEach((v, i) => { const row = rows[r - 1 + i]; v.forEach((x, j) => { row[c - 1 + j] = x; }); }),
+      setValues: (vals) => vals.forEach((v, i) => { const row = rows[r - 1 + i]; v.forEach((x, j) => { row[c - 1 + j] = typeof x === 'string' && x[0] === "'" ? x.slice(1) : x; }); }),
       setFontWeight: () => ({})
     })
   };
@@ -50,7 +50,7 @@ const ctx = {
     DigestAlgorithm: { SHA_256: 'sha256' },
     computeDigest: (alg, s) => Array.from(crypto.createHash('sha256').update(s).digest()),
     base64EncodeWebSafe: (b) => Buffer.from(b).toString('base64url'),
-    formatDate: (d, tz, fmt) => new Date(d.getTime() + IST).toISOString().slice(0, 10),
+    formatDate: (d, tz, fmt) => { const s = new Date(d.getTime() + IST).toISOString(); return fmt.indexOf('HH') >= 0 ? s.slice(0, 16) : s.slice(0, 10); },
     parseDate: (s) => { const [d, t] = s.split(' '); return new Date(Date.parse(d + 'T' + t + ':00Z') - IST); }
   }
 };
