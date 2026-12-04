@@ -36,7 +36,8 @@ const PERMS = {
   menu:     { label: 'Build and edit the food menu for their event', on: [0, 1, 1], lock: [0, 0, 0], group: 'Running events' },
   orders:   { label: 'Close orders, copy the order list, send reminders', on: [0, 1, 1], lock: [0, 0, 0], group: 'Running events' },
   others:   { label: 'Edit or delete other people’s events', on: [0, 0, 1], lock: [0, 0, 0], group: 'Running events' },
-  editpick: { label: 'Change someone else’s pick', on: [0, 0, 0], lock: [0, 0, 0], group: 'Running events' },
+  pickfor:  { label: 'Pick for busy team members at their own parties', on: [0, 1, 1], lock: [1, 0, 0], group: 'Running events' },
+  editpick: { label: 'Change anyone’s pick at any party', on: [0, 0, 0], lock: [0, 0, 0], group: 'Running events' },
   join:     { label: 'Add new joiners', on: [0, 0, 1], lock: [1, 0, 0], group: 'Managing people' },
   left:     { label: 'Mark people as left or restore them', on: [0, 0, 1], lock: [1, 0, 0], group: 'Managing people' },
   mkhost:   { label: 'Make someone a Host', on: [0, 0, 1], lock: [1, 1, 0], group: 'Managing people' },
@@ -51,7 +52,7 @@ const SUPER_ONLY = {
 const SHEETS = {
   People:    ['email', 'name', 'role', 'status', 'leftAt', 'addedAt'],
   Events:    ['id', 'title', 'headline', 'closeAt', 'startAt', 'vibe', 'menu', 'settings', 'status', 'host', 'createdAt'],
-  Responses: ['eventId', 'key', 'name', 'owner', 'picks', 'note', 'updatedAt'],
+  Responses: ['eventId', 'key', 'name', 'owner', 'picks', 'note', 'updatedAt', 'pickedBy'],
   Settings:  ['key', 'value'],
   Log:       ['time', 'actor', 'action']
 };
@@ -171,6 +172,13 @@ function update_(name, row, obj) {
   const next = cols.map((c, j) => (obj[c] === undefined ? cur[j] : asText_(c, obj[c])));
   sh.getRange(row, 1, 1, cols.length).setValues([next]);
 }
+/** Adds any header cells a newer version introduced (e.g. pickedBy) to an older sheet. */
+function ensureHeader_(name) {
+  const sh = sheet_(name), cols = SHEETS[name];
+  const head = sh.getRange(1, 1, 1, cols.length).getValues()[0];
+  cols.forEach((c, j) => { if (!head[j]) sh.getRange(1, j + 1, 1, 1).setValues([[c]]); });
+}
+const T_first_ = (n) => String(n || '').trim().split(/\s+/)[0];
 function deleteRow_(name, row) { delete MEMO[name]; sheet_(name).deleteRow(row); }
 function withLock_(fn) {
   const lock = LockService.getScriptLock();
@@ -334,7 +342,7 @@ function responses_(eventId) {
   return rows_('Responses').filter((r) => String(r.eventId) === String(eventId)).map((r) => {
     let picks = null;
     try { picks = r.picks ? JSON.parse(r.picks) : null; } catch (e) { picks = null; }
-    return { key: String(r.key), name: r.name, owner: String(r.owner).toLowerCase(), picks: picks, note: r.note || '', updatedAt: r.updatedAt, _row: r._row };
+    return { key: String(r.key), name: r.name, owner: String(r.owner).toLowerCase(), picks: picks, note: r.note || '', updatedAt: r.updatedAt, pickedBy: String(r.pickedBy || '').toLowerCase(), _row: r._row };
   });
 }
 
@@ -378,20 +386,23 @@ const API = {
     const pending = people.filter((p) => !answeredKeys[String(p.email).toLowerCase()]).map((p) => p.name || p.email)
       .concat(guests.filter((g) => !g.picks).map((g) => g.name + ' (guest)'));
     const pub = publicEvent_(ev, me);
+    const pickFor = canManage_(me, ev, 'pickfor');
+    const canEdit = (k, owner) => pickFor || (!ev.closed && (k === me.email || (isGuest_(k) && owner === me.email) || perms.editpick));
     const showAll = (ev.settings.showBoard && perms.board) || pub.can.orders;
     const visible = cleaned.filter((r) => showAll || r.key === me.email || r.owner === me.email).map((r) => ({
       key: r.key, name: r.name, picks: r.picks, note: (pub.can.orders || r.key === me.email || r.owner === me.email) ? r.note : '',
       guest: r.key.indexOf('guest:') === 0, owner: r.owner,
       addedBy: isGuest_(r.key) && pub.can.orders ? (nameOf[r.owner] || r.owner) : '',
       mine: r.key === me.email || (r.key.indexOf('guest:') === 0 && r.owner === me.email),
-      editable: !ev.closed && (r.key === me.email || (r.key.indexOf('guest:') === 0 && r.owner === me.email) || perms.editpick)
+      editable: canEdit(r.key, r.owner),
+      pickedBy: r.picks && r.pickedBy && r.pickedBy !== r.key ? (r.pickedBy === me.email ? 'you' : T_first_(nameOf[r.pickedBy] || CONFIG.SUPER_ADMINS[r.pickedBy] || r.pickedBy)) : ''
     }));
     // people who haven't answered still show on the board (as "still deciding")
     if (showAll) {
       people.forEach((p) => {
         const k = String(p.email).toLowerCase();
         if (!visible.some((v) => v.key.toLowerCase() === k)) {
-          visible.push({ key: k, name: p.name || k, picks: null, note: '', guest: false, owner: k, mine: k === me.email, editable: !ev.closed && (k === me.email || perms.editpick) });
+          visible.push({ key: k, name: p.name || k, picks: null, note: '', guest: false, owner: k, mine: k === me.email, editable: canEdit(k, k), pickedBy: '' });
         }
       });
     }
@@ -399,6 +410,8 @@ const API = {
       user: me, perms: perms, event: pub,
       counts: counts, answered: answered, total: people.length + guests.length, skipping: skipping,
       pending: (pub.can.orders || showAll) ? pending : [],
+      pendingPeople: pickFor ? people.filter((p) => !answeredKeys[String(p.email).toLowerCase()]).map((p) => ({ key: String(p.email).toLowerCase(), name: p.name || p.email })) : [],
+      canPickFor: pickFor,
       responses: visible,
       guests: { allowed: !!ev.settings.allowGuests && perms.guest, limit: Number(ev.settings.guestLimit) || 1, used: myGuestsUsed }
     };
@@ -414,26 +427,31 @@ const API = {
   savePick: function (me, b) {
     return withLock_(() => {
       const ev = getEvent_(b.eventId);
-      if (ev.closed) throw fail_('closed', 'Orders are closed for this event.');
+      const pickFor = canManage_(me, ev, 'pickfor');
+      if (ev.closed && !pickFor) throw fail_('closed', 'Orders are closed for this event.');
       const key = String(b.key || me.email).toLowerCase();
+      if (isRemoved_(key)) throw fail_('not_found', 'That guest was removed.');
       const resp = responses_(ev.id);
       const existing = resp.find((r) => r.key.toLowerCase() === key);
       const isGuest = key.indexOf('guest:') === 0;
-      const allowed = key === me.email || (isGuest && existing && existing.owner === me.email) || can_(me, 'editpick');
+      const ownGuest = isGuest && existing && existing.owner === me.email;
+      const allowed = key === me.email || ownGuest || pickFor || can_(me, 'editpick');
       if (!allowed) throw fail_('forbidden', 'You can only change your own pick.');
       const picks = cleanPicks_(ev.menu, b.picks || {});
       if (!Object.keys(picks).length) throw fail_('bad_request', 'Pick at least one thing (or Skip).');
       const note = ev.settings.allowNote ? clean_(b.note, 160) : '';
       const now = new Date().toISOString();
+      const pickedBy = key === me.email || ownGuest ? '' : me.email;
+      ensureHeader_('Responses');
       if (existing) {
-        update_('Responses', existing._row, { picks: JSON.stringify(picks), note: note, updatedAt: now });
+        update_('Responses', existing._row, { picks: JSON.stringify(picks), note: note, updatedAt: now, pickedBy: pickedBy });
       } else {
         if (isGuest) throw fail_('not_found', 'That guest was removed.');
         let name = me.name;
         if (key !== me.email) { const p = findRow_('People', 'email', key); if (!p || p.status === 'left') throw fail_('not_found', 'That person isn’t on the team list.'); name = p.name; }
-        append_('Responses', { eventId: ev.id, key: key, name: name, owner: key, picks: JSON.stringify(picks), note: note, updatedAt: now });
+        append_('Responses', { eventId: ev.id, key: key, name: name, owner: key, picks: JSON.stringify(picks), note: note, updatedAt: now, pickedBy: pickedBy });
       }
-      if (key !== me.email && !isGuest) log_(me.email, 'changed ' + key + '’s pick in “' + ev.title + '”');
+      if (pickedBy) log_(me.email, (existing && existing.picks ? 'changed ' : 'picked for ') + (existing ? existing.name : key) + ' in “' + ev.title + '”');
       return { saved: true, picks: picks, note: note };
     });
   },

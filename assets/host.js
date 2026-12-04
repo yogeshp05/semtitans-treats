@@ -126,7 +126,8 @@
     const respRows = d.responses.filter((r) => r.picks).sort((a, b) => String(a.name).localeCompare(String(b.name))).map((r) => {
       const items = []; Object.keys(r.picks).forEach((s) => r.picks[s].forEach((x) => { if (x !== SKIP) items.push(x); }));
       return '<div class="person"><div class="who"><span class="avatar" style="background:' + T.avatarColor(r.key) + '">' + T.esc(T.initials(r.name)) + '</span><div class="stack" style="gap:0"><strong style="font-size:14px">' + T.esc(r.name) + (r.guest ? ' (guest)' : '') + '</strong>' +
-        (r.note ? '<span class="muted" style="font-size:12px">“' + T.esc(r.note) + '”</span>' : '') + '</div></div><span style="font-size:13px;font-weight:600">' + T.esc(items.length ? items.join(' · ') : 'Skipping') + '</span></div>';
+        (r.note ? '<span class="muted" style="font-size:12px">“' + T.esc(r.note) + '”</span>' : '') + (r.pickedBy ? '<span class="muted" style="font-size:12px">Picked by ' + T.esc(r.pickedBy) + '</span>' : '') + '</div></div><span class="row" style="gap:10px;flex-wrap:nowrap"><span style="font-size:13px;font-weight:600">' + T.esc(items.length ? items.join(' · ') : 'Skipping') + '</span>' +
+        (d.canPickFor && !r.guest ? '<a class="btn btn-soft btn-sm" href="index.html?event=' + encodeURIComponent(ev.id) + '&for=' + encodeURIComponent(r.key) + '">Change</a>' : '') + '</span></div>';
     }).join('');
 
     app.innerHTML =
@@ -153,7 +154,9 @@
             '<div class="card-ink stack" style="gap:12px"><div class="row between"><h2 style="font-size:22px">Order list</h2><button class="btn btn-lime btn-sm" id="copy-order">Copy</button></div>' +
               '<div class="order-box" id="order-text"></div><span style="font-size:13px;color:var(--mist)">Paste it into WhatsApp for the vendor.</span></div>' +
             '<div class="card stack" style="background:#FFF1BF;gap:12px"><div class="row between"><h2 style="font-size:22px">Still deciding</h2>' + (d.pending.length ? '<button class="btn btn-ghost btn-sm" id="copy-nudge">Copy reminder</button>' : '') + '</div>' +
-              (d.pending.length ? '<div class="row" style="gap:6px">' + d.pending.map((n) => '<span class="pill" style="background:#fff">' + T.esc(n) + '</span>').join('') + '</div><div style="background:rgba(255,255,255,.7);border-radius:14px;padding:14px;font-size:14px;line-height:1.6;word-break:break-word" id="nudge-text"></div><span class="muted" style="font-size:13px">Paste it into Google Chat.</span>' : '<p style="margin:0;font-weight:600">Everyone has answered!</p>') +
+              (d.pending.length ? '<div class="row" style="gap:6px">' + (d.canPickFor && d.pendingPeople.length
+                ? d.pendingPeople.map((p) => '<a class="pill" style="background:#fff;text-decoration:none" href="index.html?event=' + encodeURIComponent(ev.id) + '&for=' + encodeURIComponent(p.key) + '" title="Pick for ' + T.esc(p.name) + '">' + T.esc(p.name) + ' <span aria-hidden="true">→</span></a>').join('') + d.pending.filter((n) => / \(guest\)$/.test(n)).map((n) => '<span class="pill" style="background:#fff">' + T.esc(n) + '</span>').join('')
+                : d.pending.map((n) => '<span class="pill" style="background:#fff">' + T.esc(n) + '</span>').join('')) + '</div>' + (d.canPickFor ? '<span class="muted" style="font-size:13px">Busy? Tap a name to pick for them.</span>' : '') + '<div style="background:rgba(255,255,255,.7);border-radius:14px;padding:14px;font-size:14px;line-height:1.6;word-break:break-word" id="nudge-text"></div><span class="muted" style="font-size:13px">Paste it into Google Chat.</span>' : '<p style="margin:0;font-weight:600">Everyone has answered!</p>') +
             '</div>' +
           '</div>' +
           guestsHtml() +

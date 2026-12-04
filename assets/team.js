@@ -42,7 +42,9 @@
       if (!data.event) return noEvent();
       T.applyVibe(data.event.vibe);
       renderHero();
-      if (!quiet || (data.event.closed && S.mode === 'pick')) startEdit(S.editKey, true);
+      const forKey = !quiet && T.param('for');
+      if (forKey && data.responses.some((r) => r.key === forKey && r.editable)) { S.editKey = forKey; history.replaceState(null, '', 'index.html?event=' + encodeURIComponent(data.event.id)); startEdit(forKey); }
+      else if (!quiet || (data.event.closed && S.mode === 'pick')) startEdit(S.editKey, true);
       else if (S.mode === 'done') renderCard();
       renderBoard();
     } catch (err) {
@@ -85,7 +87,7 @@
     S.touched = false;
     if (r && r.picks) Object.keys(r.picks).forEach((k) => { S.sel[k] = r.picks[k].slice(); });
     const answered = r && r.picks;
-    S.mode = (answered && fromLoad) || S.data.event.closed ? 'done' : 'pick';
+    S.mode = (answered && fromLoad) || (S.data.event.closed && !(r && r.editable)) ? 'done' : 'pick';
     renderCard();
     if (!fromLoad) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -94,17 +96,20 @@
     const d = S.data, ev = d.event, u = me();
     const r = rowFor(S.editKey);
     const isGuest = S.editKey.indexOf('guest:') === 0;
+    const other = S.editKey !== u.email;
     const who = isGuest ? (r ? r.name : 'your guest') : (S.editKey === u.email ? u.name : (r ? r.name : S.editKey));
     if (S.mode === 'done') {
       const sum = r && r.picks ? summary(r.picks) : null;
       card.innerHTML = '<div class="stack pop" style="align-items:center;text-align:center;gap:12px;padding:8px 0">' +
         '<div class="row" aria-hidden="true" style="gap:8px"><span style="width:14px;height:14px;border-radius:50%;background:var(--pink)"></span><span style="width:14px;height:14px;background:var(--sun);transform:rotate(45deg)"></span><span style="width:14px;height:14px;border-radius:50%;background:var(--c1)"></span></div>' +
         (sum
-          ? '<h2 style="font-size:42px">' + (isGuest ? T.esc(who) + ' is all set!' : 'Woohoo, ' + T.esc(T.firstName(who)) + '!') + '</h2>' +
+          ? '<h2 style="font-size:42px">' + (other ? T.esc(T.firstName(who)) + ' is all set!' : 'Woohoo, ' + T.esc(T.firstName(who)) + '!') + '</h2>' +
             '<p class="muted" style="margin:0;font-size:18px;max-width:520px;line-height:1.5">' + (sum === 'Skipping' ? 'Skipping this one. See you at the party anyway!' : 'Locked in: <strong style="color:var(--ink)">' + T.esc(sum) + '</strong>' + (r.note ? ', plus “' + T.esc(r.note) + '”' : '') + '. See you at the party!') + '</p>'
-          : '<h2 style="font-size:36px">Orders are closed</h2><p class="muted" style="margin:0;font-size:17px">You didn’t pick anything this time. Ask ' + T.esc(T.firstName(ev.hostName)) + ' if you still want something.</p>') +
+          : '<h2 style="font-size:36px">' + (other ? T.esc(T.firstName(who)) + ' hasn’t picked yet' : 'Orders are closed') + '</h2><p class="muted" style="margin:0;font-size:17px">You didn’t pick anything this time. Ask ' + T.esc(T.firstName(ev.hostName)) + ' if you still want something.</p>') +
+        (sum && r.pickedBy && !other ? '<p class="pill" style="margin:0;background:#FFF1BF">' + T.esc(r.pickedBy === 'you' ? 'You' : r.pickedBy) + ' picked this for you' + (r.editable ? '. You can change it.' : '.') + '</p>' : '') +
+        (sum && r.pickedBy && other ? '<p class="pill" style="margin:0;background:#FFF1BF">Picked by ' + T.esc(r.pickedBy) + '</p>' : '') +
         '<div class="row" style="justify-content:center">' +
-        (!ev.closed ? '<button class="btn btn-ghost" id="change">Change ' + (isGuest ? 'their' : 'my') + ' pick</button>' : '') +
+        (r && r.editable ? '<button class="btn btn-ghost" id="change">' + (sum ? 'Change ' + (other ? 'their' : 'my') + ' pick' : 'Pick for ' + T.esc(T.firstName(who))) + '</button>' : '') +
         (S.editKey !== u.email ? '<button class="btn btn-soft" id="back-me">Back to my pick</button>' : '') +
         '</div></div>';
       const c = T.$('#change'); if (c) c.onclick = () => { S.mode = 'pick'; renderCard(); };
@@ -114,7 +119,7 @@
     const counts = d.counts || {};
     let html = '<div class="stack pop" style="gap:24px"><div class="stack" style="gap:4px">' +
       '<h2 style="font-size:32px">' + (isGuest ? 'What would ' + T.esc(who) + ' like?' : S.editKey === u.email ? 'Hi ' + T.esc(T.firstName(u.name)) + '! What are you craving?' : 'Picking for ' + T.esc(who)) + '</h2>' +
-      '<span class="muted" style="font-size:15px">Here’s the menu ' + T.esc(T.firstName(ev.hostName)) + ' set' + (isGuest ? '. You added this guest, so you choose for them.' : '.') + '</span></div>';
+      '<span class="muted" style="font-size:15px">Here’s the menu ' + T.esc(T.firstName(ev.hostName)) + ' set' + (isGuest && r && r.owner === u.email ? '. You added this guest, so you choose for them.' : other ? '. You’re picking on their behalf, and they’ll see it was you.' : '.') + '</span></div>';
     if (!ev.menu.length || !ev.menu.some((s) => s.items.length)) html += '<p class="muted">The host hasn’t added anything to the menu yet. Check back soon.</p>';
     ev.menu.forEach((sec, si) => {
       if (!sec.items.length) return;
@@ -191,8 +196,8 @@
       const cls = sum ? (sum === 'Skipping' ? 'p skip' : 'p') : 'p wait';
       const tag = r.key === u.email ? 'You' : r.guest && r.owner === u.email ? 'Your guest' : '';
       const inner = '<span class="avatar" style="background:' + T.avatarColor(r.key) + '">' + T.esc(T.initials(r.name)) + '</span>' +
-        '<span class="t"><span class="n">' + T.esc(r.name) + (r.guest ? ' (guest)' : '') + '</span><span class="' + cls + '">' + T.esc(sum || 'Still deciding…') + '</span></span>' +
-        (tag ? '<span class="youtag">' + tag + '</span>' : (r.editable ? '<span class="youtag" style="background:var(--sun)">Edit</span>' : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#8FA8AE" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Locked"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>'));
+        '<span class="t"><span class="n">' + T.esc(r.name) + (r.guest ? ' (guest)' : '') + '</span><span class="' + cls + '">' + T.esc(sum || 'Still deciding…') + (sum && r.pickedBy ? ' · by ' + T.esc(r.pickedBy) : '') + '</span></span>' +
+        (tag ? '<span class="youtag">' + tag + '</span>' : (r.editable ? '<span class="youtag" style="background:var(--sun)">' + (sum ? 'Edit' : 'Pick') + '</span>' : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#8FA8AE" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Locked"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>'));
       return r.editable
         ? '<button type="button" class="bcard' + (r.mine ? ' mine' : '') + '" data-key="' + T.esc(r.key) + '" aria-label="Change ' + T.esc(r.name) + '’s pick">' + inner + '</button>'
         : '<div class="bcard' + (r.mine ? ' mine' : '') + '">' + inner + '</div>';
