@@ -155,6 +155,7 @@
               (d.pending.length ? '<div class="row" style="gap:6px">' + d.pending.map((n) => '<span class="pill" style="background:#fff">' + T.esc(n) + '</span>').join('') + '</div><div style="background:rgba(255,255,255,.7);border-radius:14px;padding:14px;font-size:14px;line-height:1.6;word-break:break-word" id="nudge-text"></div><span class="muted" style="font-size:13px">Paste it into Google Chat.</span>' : '<p style="margin:0;font-weight:600">Everyone has answered!</p>') +
             '</div>' +
           '</div>' +
+          guestsHtml() +
           '<div class="card stack" style="gap:10px"><div class="row between"><h2 style="font-size:22px">All picks</h2><button class="btn btn-soft btn-sm" id="csv">Download CSV</button></div>' + (respRows || '<p class="muted" style="margin:0">No picks yet.</p>') + '</div>' +
         '</div>' +
         '<aside class="col-side">' + (can.custom ? customizeHtml() : '') + '</aside>' +
@@ -172,6 +173,40 @@
       catch (e) { T.toast(e.message, true); ts.disabled = false; }
     };
     if (can.custom) bindCustomize();
+    bindGuests();
+  }
+
+  /* ───── guests ───── */
+  function guestsHtml() {
+    const d = S.data, ev = d.event;
+    if (!ev.can.orders) return '';
+    const gs = d.responses.filter((r) => r.guest);
+    const head = '<div class="row between"><div class="stack" style="gap:2px"><h2 style="font-size:22px">Guests</h2><span class="muted" style="font-size:13px">' +
+      (ev.settings.allowGuests ? 'People can add ' + (ev.settings.guestLimit > 1 ? 'up to ' + ev.settings.guestLimit + ' guests' : 'one guest') + ' each. Removed guests can’t be added back by the same person.' : 'Guests are turned off for this party, so they’re hidden and not in the order. Turn them back on in Customize.') + '</span></div>' +
+      (gs.length && ev.settings.allowGuests ? '<button class="btn btn-danger btn-sm" id="rm-all-guests">Remove all guests</button>' : '') + '</div>';
+    if (!ev.settings.allowGuests) return '<div class="card stack" style="gap:10px">' + head + '</div>';
+    const rows = gs.map((r) => {
+      const items = []; if (r.picks) Object.keys(r.picks).forEach((k) => r.picks[k].forEach((x) => { if (x !== SKIP) items.push(x); }));
+      return '<div class="person"><div class="who"><span class="avatar" style="background:' + T.avatarColor(r.key) + '">' + T.esc(T.initials(r.name)) + '</span><div class="stack" style="gap:0"><strong style="font-size:14px">' + T.esc(r.name) + '</strong><span class="muted" style="font-size:12px">Added by ' + T.esc(r.addedBy || 'someone') + ' · ' + T.esc(r.picks ? (items.length ? items.join(' · ') : 'Skipping') : 'No pick yet') + '</span></div></div>' +
+        '<button class="btn btn-danger btn-sm" data-rm-guest="' + T.esc(r.key) + '" data-name="' + T.esc(r.name) + '">Remove</button></div>';
+    }).join('');
+    return '<div class="card stack" style="gap:10px">' + head + (rows || '<p class="muted" style="margin:0">No guests yet.</p>') + '</div>';
+  }
+
+  function bindGuests() {
+    const ev = S.data.event;
+    T.$$('[data-rm-guest]').forEach((b) => b.onclick = async () => {
+      if (!window.confirm('Remove ' + b.dataset.name + ' from this party? Their pick comes off the order.')) return;
+      b.disabled = true;
+      try { await T.api('removeGuest', { eventId: ev.id, key: b.dataset.rmGuest }); T.toast(b.dataset.name + ' removed'); await loadEvent(ev.id, true); }
+      catch (err) { T.toast(err.message, true); b.disabled = false; }
+    });
+    const all = T.$('#rm-all-guests'); if (all) all.onclick = async () => {
+      if (!window.confirm('Remove every guest from this party? Their picks come off the order.')) return;
+      all.disabled = true;
+      try { const r = await T.api('removeAllGuests', { eventId: ev.id }); T.toast(r.removed + ' guest' + (r.removed === 1 ? '' : 's') + ' removed'); await loadEvent(ev.id, true); }
+      catch (err) { T.toast(err.message, true); all.disabled = false; }
+    };
   }
 
   /* ───── customize ───── */
@@ -191,7 +226,8 @@
       '<span style="align-self:flex-start;background:var(--c2);color:var(--ink);font-family:var(--display);font-weight:600;font-size:11px;padding:3px 10px;border-radius:999px;transform:rotate(-2deg)">It’s party o’clock!</span>' +
       '<span style="font-family:var(--display);font-weight:700;font-size:19px;line-height:1.15;max-width:230px" id="prev-head"></span>' +
       '<span style="align-self:flex-start;background:var(--c1);color:var(--ink);font-family:var(--display);font-weight:600;font-size:13px;padding:7px 14px;border-radius:999px">Count me in!</span></div></div>' +
-      '<div class="stack" style="gap:0">' + tog('allowGuests', 'Let people add guests') + tog('showBoard', 'Show the party board to everyone') + tog('autoClose', 'Close orders automatically at closing time') + tog('allowNote', 'Let people add a short note') + '</div>' +
+      '<div class="stack" style="gap:0">' + tog('allowGuests', 'Let people add guests') +
+      '<div class="row between" style="min-height:44px;flex-wrap:nowrap"><label for="c-glimit" style="font-size:14px">Guests each person can add</label><select class="input" id="c-glimit" style="width:80px;height:40px">' + [1, 2, 3, 4, 5].map((n) => '<option' + (Number(st.guestLimit || 1) === n ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></div>' + tog('showBoard', 'Show the party board to everyone') + tog('autoClose', 'Close orders automatically at closing time') + tog('allowNote', 'Let people add a short note') + '</div>' +
       '<button class="btn btn-lime">Save changes</button>' +
       '<button type="button" class="btn btn-danger btn-sm" id="del-ev" style="align-self:flex-start">Delete this party</button>' +
       '</form>';
@@ -215,6 +251,7 @@
       e.preventDefault();
       const btn = T.$('#cust .btn-lime'); btn.disabled = true; btn.textContent = 'Saving…';
       const settings = {}; T.$$('#cust .toggle').forEach((b) => { settings[b.dataset.k] = b.getAttribute('aria-checked') === 'true'; });
+      settings.guestLimit = Number(T.$('#c-glimit').value);
       try {
         await T.api('updateEvent', { eventId: ev.id, patch: { title: T.$('#c-title').value, headline: T.$('#c-head').value, closeAt: T.$('#c-close').value, startAt: T.$('#c-start').value, vibe: S.vibe, settings: settings } });
         T.toast('Saved! The team page is updated.');

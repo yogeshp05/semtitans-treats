@@ -131,6 +131,7 @@
     }
     html += '<div class="row"><button class="btn btn-lime btn-big" id="submit">Count me in!</button>' +
       (r && r.picks ? '<button class="btn btn-soft" id="cancel">Cancel</button>' : '') +
+      (isGuest ? '<button class="btn btn-danger btn-sm" id="rm-guest">Remove this guest</button>' : '') +
       '<span class="muted" style="font-size:14px">You can change it until orders close.</span></div></div>';
     card.innerHTML = html;
 
@@ -145,6 +146,11 @@
     }));
     const note = T.$('#note'); if (note) note.addEventListener('input', () => { S.note = note.value; S.touched = true; });
     const cancel = T.$('#cancel'); if (cancel) cancel.onclick = () => { S.mode = 'done'; renderCard(); };
+    const rg = T.$('#rm-guest'); if (rg) rg.onclick = async () => {
+      if (!window.confirm('Remove ' + who + ' from this party? You won’t be able to add another guest.')) return;
+      try { await T.api('removeGuest', { eventId: ev.id, key: S.editKey }); T.toast(who + ' removed'); S.editKey = u.email; await load(true); startEdit(u.email, true); }
+      catch (err) { T.toast(err.message, true); }
+    };
     T.$('#submit').addEventListener('click', submit);
   }
 
@@ -173,7 +179,13 @@
     const list = d.responses.slice().sort((a, b) => (b.mine - a.mine) || String(a.name).localeCompare(String(b.name)));
     wrap.hidden = list.length === 0;
     const gf = T.$('#guest-form');
-    gf.hidden = !(d.perms.guest && ev.settings.allowGuests && !ev.closed);
+    const g = d.guests || { allowed: false, used: 0, limit: 1 };
+    const canAdd = g.allowed && !ev.closed;
+    gf.hidden = !(canAdd && g.used < g.limit);
+    const gn = T.$('#guest-note');
+    gn.hidden = !(canAdd && g.used >= g.limit);
+    T.$('#guest-hint').textContent = 'Only for real guests joining us. ' + (g.limit === 1 ? 'One guest per person.' : 'Up to ' + g.limit + ' guests per person.') + ' The host can remove guests.';
+    gn.textContent = g.limit === 1 ? 'You’ve added your guest for this party.' : 'You’ve added your ' + g.limit + ' guests for this party.';
     T.$('#board').innerHTML = list.map((r) => {
       const sum = summary(r.picks);
       const cls = sum ? (sum === 'Skipping' ? 'p skip' : 'p') : 'p wait';

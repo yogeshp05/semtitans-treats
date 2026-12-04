@@ -124,7 +124,9 @@ function setup() {
   log_('setup', 'Created the sheets and the first event');
 }
 
-function defaultSettings_() { return { allowGuests: true, showBoard: true, autoClose: true, allowNote: true }; }
+function defaultSettings_() { return { allowGuests: true, guestLimit: 1, showBoard: true, autoClose: true, allowNote: true }; }
+const isGuest_ = (k) => String(k).indexOf('guest:') === 0;
+const isRemoved_ = (k) => String(k).indexOf('removed:') === 0;
 
 /* ───────────────────────── sheet helpers ───────────────────────── */
 
@@ -343,8 +345,13 @@ const API = {
     const ev = getEvent_(b.eventId);
     const perms = myPerms_(me);
     if (!ev) return { user: me, perms: perms, event: null };
-    const resp = responses_(ev.id);
+    const all = responses_(ev.id);
+    // guests the host removed never show; when guests are off, none show or count
+    const resp = all.filter((r) => !isRemoved_(r.key) && (ev.settings.allowGuests || !isGuest_(r.key)));
+    const myGuestsUsed = all.filter((r) => r.owner === me.email && (isGuest_(r.key) || isRemoved_(r.key))).length;
     const people = rows_('People').filter((p) => p.status !== 'left');
+    const nameOf = {};
+    people.forEach((p) => { nameOf[String(p.email).toLowerCase()] = p.name; });
     const menu = ev.menu;
     // counts per item, filtered to what's on the menu now
     const counts = {};
@@ -369,6 +376,7 @@ const API = {
     const visible = cleaned.filter((r) => showAll || r.key === me.email || r.owner === me.email).map((r) => ({
       key: r.key, name: r.name, picks: r.picks, note: (pub.can.orders || r.key === me.email || r.owner === me.email) ? r.note : '',
       guest: r.key.indexOf('guest:') === 0, owner: r.owner,
+      addedBy: isGuest_(r.key) && pub.can.orders ? (nameOf[r.owner] || r.owner) : '',
       mine: r.key === me.email || (r.key.indexOf('guest:') === 0 && r.owner === me.email),
       editable: !ev.closed && (r.key === me.email || (r.key.indexOf('guest:') === 0 && r.owner === me.email) || perms.editpick)
     }));
@@ -385,7 +393,8 @@ const API = {
       user: me, perms: perms, event: pub,
       counts: counts, answered: answered, total: people.length + guests.length, skipping: skipping,
       pending: (pub.can.orders || showAll) ? pending : [],
-      responses: visible
+      responses: visible,
+      guests: { allowed: !!ev.settings.allowGuests && perms.guest, limit: Number(ev.settings.guestLimit) || 1, used: myGuestsUsed }
     };
   },
 
@@ -431,8 +440,9 @@ const API = {
       require_(me, 'guest');
       const name = clean_(b.name, 60);
       if (!name) throw fail_('bad_request', 'Type your guest’s name.');
-      const mine = responses_(ev.id).filter((r) => r.owner === me.email && r.key.indexOf('guest:') === 0);
-      if (mine.length >= 5) throw fail_('bad_request', 'You can add up to 5 guests.');
+      const limit = Number(ev.settings.guestLimit) || 1;
+      const used = responses_(ev.id).filter((r) => r.owner === me.email && (isGuest_(r.key) || isRemoved_(r.key))).length;
+      if (used >= limit) throw fail_('limit', limit === 1 ? 'You’ve already added your guest for this party.' : 'You’ve already added ' + limit + ' guests for this party.');
       const key = 'guest:' + newId_();
       append_('Responses', { eventId: ev.id, key: key, name: name, owner: me.email, picks: '', note: '', updatedAt: new Date().toISOString() });
       return { key: key, name: name };
@@ -444,9 +454,22 @@ const API = {
       const ev = getEvent_(b.eventId);
       const r = responses_(ev.id).find((x) => x.key === String(b.key));
       if (!r || r.key.indexOf('guest:') !== 0) throw fail_('not_found', 'That guest isn’t on the list.');
-      if (r.owner !== me.email && !canManage_(me, ev, 'orders')) throw fail_('forbidden', 'Only the person who added this guest can remove them.');
-      deleteRow_('Responses', r._row);
+      if (r.owner !== me.email && !canManage_(me, ev, 'orders')) throw fail_('forbidden', 'Only the host or the person who added this guest can remove them.');
+      // keep the row (marked removed) so it still counts toward that person's guest limit
+      update_('Responses', r._row, { key: 'removed:' + r.key.slice(6) });
+      if (r.owner !== me.email) log_(me.email, 'removed guest “' + r.name + '” (added by ' + r.owner + ') from “' + ev.title + '”');
       return { removed: true };
+    });
+  },
+
+  removeAllGuests: function (me, b) {
+    return withLock_(() => {
+      const ev = getEvent_(b.eventId);
+      if (!canManage_(me, ev, 'orders')) throw fail_('forbidden', 'Only the host can remove all guests.');
+      const gs = responses_(ev.id).filter((r) => isGuest_(r.key));
+      gs.forEach((r) => update_('Responses', r._row, { key: 'removed:' + r.key.slice(6) }));
+      if (gs.length) log_(me.email, 'removed all ' + gs.length + ' guests from “' + ev.title + '”');
+      return { removed: gs.length };
     });
   },
 
@@ -601,5 +624,6 @@ const API = {
 function pickSettings_(s) {
   const out = {};
   if (s && typeof s === 'object') ['allowGuests', 'showBoard', 'autoClose', 'allowNote'].forEach((k) => { if (s[k] !== undefined) out[k] = !!s[k]; });
+  if (s && s.guestLimit !== undefined) out.guestLimit = Math.max(1, Math.min(5, Number(s.guestLimit) || 1));
   return out;
 }

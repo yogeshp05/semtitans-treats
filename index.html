@@ -43,7 +43,9 @@
         <label class="sr" for="guest-name">Guest’s name</label>
         <input class="input" id="guest-name" placeholder="Guest’s name" maxlength="60" style="width:190px;border:none;border-radius:999px">
         <button class="btn btn-sun">+ Add a guest</button>
+        <span id="guest-hint" style="font-size:12px;color:var(--mist);flex-basis:100%">Only for real guests joining us.</span>
       </form>
+      <span id="guest-note" class="pill" style="background:rgba(255,255,255,.1);color:var(--mist)" hidden></span>
     </div>
     <div class="board" id="board"></div>
   </section>
