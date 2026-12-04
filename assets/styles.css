@@ -29,7 +29,7 @@ h1, h2, h3 { font-family: var(--display); margin: 0; line-height: 1.1; }
 .wrap { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .muted { color: var(--muted); }
-.hidden { display: none !important; }
+.hidden, [hidden] { display: none !important; }
 :focus-visible { outline: 3px solid var(--sky); outline-offset: 2px; }
 
 /* header */
