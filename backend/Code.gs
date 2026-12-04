@@ -288,6 +288,7 @@ function canManage_(me, ev, perm) {
 function publicEvent_(ev, me) {
   const out = Object.assign({}, ev);
   delete out._row;
+  if (!canManage_(me, ev, 'menu') && !canManage_(me, ev, 'orders')) out.menu = ev.menu.map((sec) => ({ name: sec.name, multi: sec.multi, items: sec.items }));
   const hostRow = findRow_('People', 'email', ev.host);
   out.hostName = hostRow ? hostRow.name : (CONFIG.SUPER_ADMINS[ev.host] || ev.host);
   out.can = {
@@ -309,7 +310,12 @@ function validMenu_(menu) {
       if (v && v.toLowerCase() !== SKIP.toLowerCase() && items.indexOf(v) < 0) items.push(v);
     });
     if (items.length > 40) throw fail_('bad_request', 'A section can have up to 40 items.');
-    return { name: name, multi: !!s.multi, items: items };
+    const prices = {};
+    if (s.prices && typeof s.prices === 'object') items.forEach((it) => {
+      const n = Number(s.prices[it]);
+      if (s.prices[it] !== '' && s.prices[it] != null && isFinite(n) && n >= 0 && n <= 100000) prices[it] = Math.round(n * 100) / 100;
+    });
+    return { name: name, multi: !!s.multi, items: items, prices: prices };
   });
 }
 function cleanPicks_(menu, picks) {
@@ -507,6 +513,12 @@ const API = {
         if (!canManage_(me, ev, 'menu')) throw fail_('forbidden', 'Only the host can change the menu.');
         set.menu = JSON.stringify(validMenu_(p.menu));
       }
+      if (p.prices !== undefined) {
+        // { "Snacks": { "Vada Pav": 20 } }: only prices change, the items stay as they are
+        if (!canManage_(me, ev, 'menu')) throw fail_('forbidden', 'Only the host can set prices.');
+        const base = set.menu ? JSON.parse(set.menu) : ev.menu;
+        set.menu = JSON.stringify(validMenu_(base.map((sec) => Object.assign({}, sec, { prices: Object.assign({}, sec.prices || {}, (p.prices || {})[sec.name] || {}) }))));
+      }
       if (p.status !== undefined) {
         if (!canManage_(me, ev, 'orders')) throw fail_('forbidden', 'Only the host can open or close orders.');
         set.status = p.status === 'closed' ? 'closed' : 'open';
@@ -517,7 +529,7 @@ const API = {
       }
       update_('Events', ev._row, set);
       if (set.status) log_(me.email, (set.status === 'closed' ? 'closed' : 'reopened') + ' orders for “' + ev.title + '”');
-      if (set.menu) log_(me.email, 'updated the menu for “' + ev.title + '”');
+      if (set.menu) log_(me.email, (p.menu === undefined ? 'updated prices' : 'updated the menu') + ' for “' + ev.title + '”');
       return publicEvent_(getEvent_(ev.id), me);
     });
   },

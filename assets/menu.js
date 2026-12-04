@@ -22,7 +22,7 @@
         return;
       }
       S.ev = d.event;
-      S.menu = d.event.menu.length ? d.event.menu.map((s) => ({ name: s.name, multi: s.multi, items: s.items.slice() })) : [{ name: 'Menu', multi: false, items: [] }];
+      S.menu = d.event.menu.length ? d.event.menu.map((s) => ({ name: s.name, multi: s.multi, items: s.items.slice(), prices: Object.assign({}, s.prices || {}) })) : [{ name: 'Menu', multi: false, items: [] }];
       S.types = T.detectTemplates(S.menu);
       T.applyVibe(d.event.vibe);
       render();
@@ -47,7 +47,9 @@
           '<button type="button" class="btn btn-danger btn-sm" data-delsec="' + i + '" aria-label="Remove section ' + T.esc(sec.name) + '">Remove</button></div>' +
         '</div>' +
         '<div class="row" style="gap:8px">' +
-          (sec.items.length ? sec.items.map((it, j) => '<span class="chip-x" style="--tint:' + tints[i % 4] + '">' + T.esc(it) + '<button type="button" data-del="' + i + ':' + j + '" aria-label="Remove ' + T.esc(it) + '"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1A353C" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span>').join('')
+          (sec.items.length ? sec.items.map((it, j) => '<span class="chip-x" style="--tint:' + tints[i % 4] + '">' + T.esc(it) +
+            '<label class="sr" for="pr-' + i + '-' + j + '">Price of ' + T.esc(it) + '</label><span style="font-size:13px;font-weight:600;margin-left:6px;opacity:.7">₹</span><input id="pr-' + i + '-' + j + '" data-price="' + i + ':' + j + '" type="number" min="0" step="1" inputmode="decimal" placeholder="price" value="' + (sec.prices && sec.prices[it] != null ? sec.prices[it] : '') + '" style="width:64px;height:30px;border:none;border-radius:8px;background:rgba(255,255,255,.7);padding:0 6px;font-size:13px;font-weight:600">' +
+            '<button type="button" data-del="' + i + ':' + j + '" aria-label="Remove ' + T.esc(it) + '"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1A353C" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span>').join('')
             : '<span class="muted" style="font-size:14px">No items yet. Add the first one below.</span>') +
         '</div>' +
         '<form class="row" data-add="' + i + '" style="gap:8px"><label class="sr" for="add-' + i + '">New item for ' + T.esc(sec.name) + '</label>' +
@@ -68,7 +70,7 @@
       '<div class="row between" style="align-items:flex-end">' +
         '<div class="stack" style="gap:6px"><a href="host.html?event=' + encodeURIComponent(ev.id) + '" class="muted" style="font-weight:600;font-size:14px">← ' + T.esc(ev.title) + '</a>' +
         '<h1 style="font-size:clamp(32px,4vw,46px)">Build your party menu</h1>' +
-        '<p class="muted" style="margin:0;max-width:620px;line-height:1.5">Pick the kind of party to start from a ready-made list, then add or remove anything. Guests only see what’s on your menu.</p></div>' +
+        '<p class="muted" style="margin:0;max-width:620px;line-height:1.5">Pick the kind of party to start from a ready-made list, then add or remove anything. Add a price to each item to see your budget in Host view. Guests only see the items, never the prices.</p></div>' +
         '<button class="btn btn-lime btn-big" id="save"' + (S.saving ? ' disabled' : '') + '>' + (S.saving ? 'Saving…' : S.dirty ? 'Publish menu' : 'Menu is live') + '</button>' +
       '</div>' +
       '<div class="card stack" style="box-shadow:0 10px 0 #FFF1BF;gap:12px">' +
@@ -107,7 +109,13 @@
       if (S.menu[i].items.length && !window.confirm('Remove “' + S.menu[i].name + '” and its ' + S.menu[i].items.length + ' items?')) return;
       change(() => { S.menu.splice(i, 1); if (!S.menu.length) S.menu = [{ name: 'Menu', multi: false, items: [] }]; });
     }));
-    T.$$('[data-del]').forEach((b) => b.addEventListener('click', () => change(() => { const p = b.dataset.del.split(':'); S.menu[+p[0]].items.splice(+p[1], 1); })));
+    T.$$('[data-price]').forEach((inp) => inp.addEventListener('input', () => {
+      const p = inp.dataset.price.split(':'), sec = S.menu[+p[0]], it = sec.items[+p[1]];
+      sec.prices = sec.prices || {};
+      if (inp.value === '') delete sec.prices[it]; else sec.prices[it] = Number(inp.value);
+      S.dirty = true; const sv = T.$('#save'); if (sv) sv.textContent = 'Publish menu';
+    }));
+    T.$$('[data-del]').forEach((b) => b.addEventListener('click', () => change(() => { const p = b.dataset.del.split(':'); const sec = S.menu[+p[0]]; if (sec.prices) delete sec.prices[sec.items[+p[1]]]; sec.items.splice(+p[1], 1); })));
     T.$$('form[data-add]').forEach((f) => f.addEventListener('submit', (e) => {
       e.preventDefault();
       const i = Number(f.dataset.add), inp = T.$('input', f), v = inp.value.trim();
@@ -130,7 +138,7 @@
     S.saving = true; render();
     try {
       const ev = await T.api('updateEvent', { eventId: S.ev.id, patch: { menu: S.menu.filter((s) => s.items.length) } });
-      S.ev = ev; S.menu = ev.menu.map((s) => ({ name: s.name, multi: s.multi, items: s.items.slice() }));
+      S.ev = ev; S.menu = ev.menu.map((s) => ({ name: s.name, multi: s.multi, items: s.items.slice(), prices: Object.assign({}, s.prices || {}) }));
       S.dirty = false; S.saving = false; render();
       T.burst(); T.toast('Menu is live! Guests can pick now.');
     } catch (err) { S.saving = false; render(); T.toast(err.message, true); }

@@ -43,7 +43,8 @@
       { name: 'Ice cream', multi: false, items: ['Vanilla', 'Chocolate', 'Butter Scotch'] }] }
   };
 
-  const cloneMenu = (m) => m.map((s) => ({ name: s.name, multi: !!s.multi, items: s.items.slice() }));
+  const cloneMenu = (m) => m.map((s) => ({ name: s.name, multi: !!s.multi, items: s.items.slice(), prices: Object.assign({}, s.prices || {}) }));
+  T.money = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
   /** Add a party type's starter items into a menu (sections with the same name merge). */
   T.addTemplate = (menu, key) => {
     const out = cloneMenu(menu);

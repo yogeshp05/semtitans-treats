@@ -148,6 +148,7 @@
             '<div class="row between"><h2>What people are craving</h2><div class="row"><span class="muted" style="font-size:14px">' + d.answered + ' of ' + d.total + ' answered</span>' + (can.menu ? '<a class="btn btn-sun btn-sm" href="menu.html?event=' + encodeURIComponent(ev.id) + '">Edit menu</a>' : '') + '</div></div>' +
             (ev.menu.some((s) => s.items.length) ? bars : '<p class="muted">The menu is empty. ' + (can.menu ? '<a href="menu.html?event=' + encodeURIComponent(ev.id) + '">Build it now</a>.' : '') + '</p>') +
           '</div>' +
+          budgetHtml() +
           '<div class="grid-auto" style="--min:290px;gap:20px">' +
             '<div class="card-ink stack" style="gap:12px"><div class="row between"><h2 style="font-size:22px">Order list</h2><button class="btn btn-lime btn-sm" id="copy-order">Copy</button></div>' +
               '<div class="order-box" id="order-text"></div><span style="font-size:13px;color:var(--mist)">Paste it into WhatsApp for the vendor.</span></div>' +
@@ -174,6 +175,65 @@
     };
     if (can.custom) bindCustomize();
     bindGuests();
+    bindBudget();
+  }
+
+  /* ───── budget ───── */
+  function budgetHtml() {
+    const d = S.data, ev = d.event;
+    if (!(ev.can.menu || ev.can.orders)) return '';
+    const edit = ev.can.menu;
+    let rows = '';
+    ev.menu.forEach((sec, si) => {
+      if (!sec.items.length) return;
+      rows += '<div style="padding:10px 0 4px;font-family:var(--display);font-weight:600;font-size:16px;color:var(--teal)">' + T.esc(sec.name) + '</div>';
+      sec.items.forEach((it, ii) => {
+        const n = d.counts[sec.name + '|' + it] || 0;
+        const pr = sec.prices && sec.prices[it] != null ? sec.prices[it] : '';
+        rows += '<div class="budget-row" data-qty="' + n + '" data-price="' + pr + '" style="display:grid;grid-template-columns:minmax(0,1fr) 56px 120px 96px;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid #F0F4F6;font-size:14px">' +
+          '<span style="font-weight:600">' + T.esc(it) + '</span><span class="muted" style="text-align:right">× ' + n + '</span>' +
+          (edit ? '<span style="display:flex;align-items:center;gap:4px"><span class="muted">₹</span><label class="sr" for="bp-' + si + '-' + ii + '">Price of ' + T.esc(it) + '</label><input class="input bp" id="bp-' + si + '-' + ii + '" data-sec="' + T.esc(sec.name) + '" data-item="' + T.esc(it) + '" type="number" min="0" step="1" inputmode="decimal" placeholder="price" value="' + pr + '" style="height:38px;padding:0 10px"></span>'
+                : '<span style="text-align:right">' + (pr === '' ? '<span class="muted">no price</span>' : T.money(pr)) + '</span>') +
+          '<strong class="sub" style="text-align:right">–</strong></div>';
+      });
+    });
+    return '<div class="card stack" id="budget" style="gap:6px;box-shadow:0 10px 0 #FFF1BF">' +
+      '<div class="row between"><div class="stack" style="gap:2px"><h2 style="font-size:22px">Budget</h2><span class="muted" style="font-size:13px">Price × how many people picked it. Only hosts see prices.</span></div>' +
+      '<div class="stack" style="gap:0;align-items:flex-end"><span class="muted" style="font-size:13px;font-weight:600">Estimated total</span><span id="b-total" style="font-family:var(--display);font-weight:700;font-size:34px;line-height:1">₹0</span></div></div>' +
+      '<div style="display:grid;grid-template-columns:minmax(0,1fr) 56px 120px 96px;gap:10px;font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;padding-top:8px"><span>Item</span><span style="text-align:right">Qty</span><span>Price each</span><span style="text-align:right">Cost</span></div>' +
+      rows +
+      '<div class="row between" style="padding-top:10px"><span class="muted" style="font-size:13px" id="b-meta"></span>' +
+      (edit ? '<button class="btn btn-lime btn-sm" id="save-prices" disabled>Save prices</button>' : '') + '</div></div>';
+  }
+
+  function recalcBudget() {
+    let total = 0, missing = 0;
+    T.$$('#budget .budget-row').forEach((row) => {
+      const qty = Number(row.dataset.qty);
+      const inp = T.$('.bp', row);
+      const raw = inp ? inp.value : row.dataset.price;
+      const price = raw === '' || raw == null ? null : Number(raw);
+      const sub = T.$('.sub', row);
+      if (price == null) { sub.textContent = qty ? '–' : ''; if (qty) missing++; }
+      else { sub.textContent = T.money(price * qty); total += price * qty; }
+    });
+    T.$('#b-total').textContent = T.money(total);
+    const eating = Math.max(0, S.data.answered - S.data.skipping);
+    T.$('#b-meta').textContent = (eating ? 'About ' + T.money(Math.round(total / eating)) + ' per person (' + eating + ' eating)' : 'No picks yet') + (missing ? ' · ' + missing + ' picked item' + (missing === 1 ? ' has' : 's have') + ' no price yet' : '');
+  }
+
+  function bindBudget() {
+    if (!T.$('#budget')) return;
+    recalcBudget();
+    const save = T.$('#save-prices');
+    T.$$('#budget .bp').forEach((inp) => inp.addEventListener('input', () => { recalcBudget(); S.dirty = true; if (save) save.disabled = false; }));
+    if (save) save.onclick = async () => {
+      const prices = {};
+      T.$$('#budget .bp').forEach((inp) => { (prices[inp.dataset.sec] = prices[inp.dataset.sec] || {})[inp.dataset.item] = inp.value === '' ? '' : Number(inp.value); });
+      save.disabled = true; save.textContent = 'Saving…';
+      try { await T.api('updateEvent', { eventId: S.data.event.id, patch: { prices: prices } }); S.dirty = false; T.toast('Prices saved'); await loadEvent(S.data.event.id, true); }
+      catch (err) { T.toast(err.message, true); save.disabled = false; save.textContent = 'Save prices'; }
+    };
   }
 
   /* ───── guests ───── */
