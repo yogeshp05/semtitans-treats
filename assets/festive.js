@@ -451,7 +451,8 @@
     const f = T.festiveOf(festiveKey);
     const msg = T.kudosFor(name, seed);
     const extraLine = f.fortunes ? f.fortunes[hash(String(seed) + String(name)) % f.fortunes.length] : '';
-    el.innerHTML = '<div class="scratch"><div class="scratch-msg"><span style="font-size:24px">' + T.esc(f.icon || '✨') + '</span><strong>' + T.esc(msg) + '</strong>' + (extraLine ? '<span style="font-size:12px;opacity:.75">' + T.esc(extraLine) + '</span>' : '') + '</div><canvas width="320" height="130" aria-label="Scratch card. Drag over it to reveal a message for you." role="img"></canvas></div><span class="muted" style="font-size:12px">Scratch the card. There’s a message just for you.</span>';
+    el.innerHTML = '<div class="scratch"><div class="scratch-msg"><span style="font-size:24px">' + T.esc(f.icon || '✨') + '</span><strong>' + T.esc(msg) + '</strong>' + (extraLine ? '<span style="font-size:12px;opacity:.75">' + T.esc(extraLine) + '</span>' : '') + '</div><canvas width="320" height="130" aria-label="Scratch card. Drag over it to reveal a message for you." role="img"></canvas></div><span class="muted scratch-hint" style="font-size:12px">Scratch the card. There’s a message just for you.</span>';
+    const hint = T.$('.scratch-hint', el), revealed = () => { if (hint) hint.textContent = 'A little note from the Semtitans team 💛'; };
     const c = T.$('canvas', el), g = c.getContext('2d');
     const grad = g.createLinearGradient(0, 0, 320, 120); grad.addColorStop(0, '#C9D1D4'); grad.addColorStop(0.5, '#E9EEF0'); grad.addColorStop(1, '#B8C2C6');
     g.fillStyle = grad; g.fillRect(0, 0, 320, 130);
@@ -465,12 +466,12 @@
       g.beginPath(); g.moveTo((prev || p)[0], (prev || p)[1]); g.lineTo(p[0], p[1]); g.stroke();
       prev = p;
       const d = g.getImageData(0, 0, 320, 130).data; let clear = 0; for (let i = 3; i < d.length; i += 64) if (d[i] === 0) clear++;
-      if (clear / (d.length / 64) > 0.45) { done = true; c.style.transition = 'opacity .5s'; c.style.opacity = '0'; setTimeout(() => c.remove(), 500); T.fxBurst(); }
+      if (clear / (d.length / 64) > 0.45) { done = true; c.style.transition = 'opacity .5s'; c.style.opacity = '0'; setTimeout(() => c.remove(), 500); revealed(); T.fxBurst(); }
     };
     c.addEventListener('pointerdown', (e) => { down = true; prev = null; c.setPointerCapture(e.pointerId); scratch(e); });
     c.addEventListener('pointermove', scratch);
     c.addEventListener('pointerup', () => { down = false; prev = null; });
     // keyboard / screen-reader users: reveal on Enter
-    c.tabIndex = 0; c.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { done = true; c.remove(); T.fxBurst(); } });
+    c.tabIndex = 0; c.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { done = true; c.remove(); revealed(); T.fxBurst(); } });
   };
 })();
