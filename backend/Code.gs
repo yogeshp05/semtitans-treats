@@ -127,7 +127,7 @@ function setup() {
   log_('setup', 'Created the sheets and the first event');
 }
 
-function defaultSettings_() { return { festive: 'none', allowGuests: true, guestLimit: 1, guestCap: 0, guestMode: 'everyone', guestAllow: [], showBoard: true, autoClose: true, allowNote: true }; }
+function defaultSettings_() { return { festive: 'none', allowGuests: true, guestLimit: 1, guestCap: 0, guestMode: 'everyone', guestAllow: [], showBoard: true, autoClose: true, allowNote: true, fx: true, games: true, colors: {} }; }
 const isNonEmp_ = (k) => String(k).indexOf('nonemp:') === 0;
 /** Who may add a guest at this party, and whether the guest list is full. Hosts and admins always may. */
 function guestRules_(me, ev, all) {
@@ -716,6 +716,13 @@ function pickSettings_(s) {
   if (s && s.guestCap !== undefined) out.guestCap = Math.max(0, Math.min(500, Math.floor(Number(s.guestCap) || 0)));
   if (s && s.festive !== undefined) out.festive = FESTIVE.indexOf(s.festive) >= 0 ? s.festive : 'none';
   if (s && s.guestMode !== undefined) out.guestMode = ['everyone', 'chosen', 'host'].indexOf(s.guestMode) >= 0 ? s.guestMode : 'everyone';
+  if (s && s.fx !== undefined) out.fx = s.fx !== false;
+  if (s && s.games !== undefined) out.games = s.games !== false;
+  if (s && s.colors && typeof s.colors === 'object') {
+    // host's own colours: only #rrggbb values are kept
+    out.colors = {};
+    ['c1', 'c2', 'bg', 'fg'].forEach((k) => { const v = String(s.colors[k] || ''); if (/^#[0-9a-fA-F]{6}$/.test(v)) out.colors[k] = v; });
+  }
   if (s && Array.isArray(s.guestAllow)) out.guestAllow = s.guestAllow.map((e) => String(e).toLowerCase().trim()).filter((e) => e.endsWith('@' + CONFIG.ALLOWED_DOMAIN)).slice(0, 200);
   return out;
 }

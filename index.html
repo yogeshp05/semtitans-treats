@@ -5,11 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Semtitans Treats – Party time!</title>
 <meta name="description" content="Pick what you’d like for the next Semtitans party.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%231A353C' stroke='%239DCC2F' stroke-width='2'/%3E%3Ctext x='16' y='21' font-family='Arial' font-weight='700' font-size='12' fill='white' text-anchor='middle'%3EST%3C/text%3E%3C/svg%3E">
+<meta property="og:image" content="https://treats.semtitans.com/assets/brand/icon-270.png">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/brand/icon-32.png">
+<link rel="apple-touch-icon" href="assets/brand/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/styles.css?v=8">
+<link rel="stylesheet" href="assets/styles.css?v=9">
 </head>
 <body class="dark">
 <header class="top" id="top"></header>
@@ -36,8 +38,8 @@
   <div class="card main-card" id="main-card"></div>
   <section class="fun" id="fun" hidden aria-label="Party games">
     <div class="card-ink stack" style="gap:12px;background:var(--teal)">
-      <div class="row between"><h2 style="font-size:24px">Catch the treats</h2><span class="pill" style="background:var(--c2);color:var(--ink)">20 sec</span></div>
-      <p style="margin:0;color:var(--mist);font-size:14px">Catch as many treats as you can (dodge the 🌶️). Best scores make the leaderboard!</p>
+      <div class="row between"><h2 style="font-size:24px" id="catch-title">Catch the treats</h2><span class="pill" style="background:var(--c2);color:var(--c2-ink)">20 sec</span></div>
+      <p style="margin:0;color:var(--mist);font-size:14px">A 20-second game themed for the party. Best scores make the leaderboard!</p>
       <button type="button" class="btn btn-lime" id="play-catch" style="align-self:flex-start">Play</button>
     </div>
     <div class="card-ink stack" style="gap:8px;background:var(--teal)">
@@ -49,23 +51,23 @@
     <div class="row between" style="align-items:flex-end">
       <div class="stack" style="gap:4px">
         <h2 id="board-title" style="font-size:30px">The party board</h2>
-        <span style="font-size:14px;color:var(--mist)">A lock means only that person can change it.</span>
+        <span class="on-page" style="font-size:14px">A lock means only that person can change it.</span>
       </div>
       <form class="row" id="guest-form" hidden>
         <label class="sr" for="guest-name">Guest’s name</label>
         <input class="input" id="guest-name" placeholder="Guest’s name" maxlength="60" style="width:190px;border:none;border-radius:999px">
         <button class="btn btn-sun">+ Add a guest</button>
-        <span id="guest-hint" style="font-size:12px;color:var(--mist);flex-basis:100%">Only for real guests joining us.</span>
+        <span id="guest-hint" class="on-page" style="font-size:12px;flex-basis:100%">Only for real guests joining us.</span>
       </form>
-      <span id="guest-note" class="pill" style="background:rgba(255,255,255,.1);color:var(--mist)" hidden></span>
+      <span id="guest-note" class="pill" style="background:var(--teal);color:#fff" hidden></span>
     </div>
     <div class="board" id="board"></div>
   </section>
 </main>
 
-<script src="assets/config.js?v=8"></script>
-<script src="assets/app.js?v=8"></script>
-<script src="assets/festive.js?v=8"></script>
-<script src="assets/team.js?v=8"></script>
+<script src="assets/config.js?v=9"></script>
+<script src="assets/app.js?v=9"></script>
+<script src="assets/festive.js?v=9"></script>
+<script src="assets/team.js?v=9"></script>
 </body>
 </html>

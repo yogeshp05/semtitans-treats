@@ -16,10 +16,33 @@
 
   /* ── party vibes ── */
   T.vibes = [['Lime party', '#9DCC2F', '#FFD23F'], ['Bubblegum', '#FF7AA8', '#7FD3E8'], ['Sunshine', '#FFD23F', '#FF7AA8'], ['Pool party', '#7FD3E8', '#9DCC2F']];
+  /* contrast helpers: text on any colour stays readable */
+  const lum = (hex) => {
+    const m = String(hex || '').replace('#', '').match(/^([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
+    if (!m) return 0;
+    return [1, 2, 3].map((k) => { const v = parseInt(m[k], 16) / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); })
+      .reduce((a, v, k) => a + v * [0.2126, 0.7152, 0.0722][k], 0);
+  };
+  T.contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  T.inkOn = (bg) => (T.contrast(bg, '#FFFFFF') >= T.contrast(bg, '#1A353C') ? '#FFFFFF' : '#1A353C');
+  T.isHex = (v) => /^#[0-9a-f]{6}$/i.test(String(v || ''));
+  /** Sets every colour the pages use. Missing values fall back to the brand defaults. */
+  T.applyColors = (c) => {
+    const r = document.documentElement.style;
+    const c1 = T.isHex(c.c1) ? c.c1 : '#9DCC2F', c2 = T.isHex(c.c2) ? c.c2 : '#FFD23F';
+    const bg = T.isHex(c.bg) ? c.bg : '#1A353C';
+    const fg = T.isHex(c.fg) ? c.fg : T.inkOn(bg);
+    r.setProperty('--c1', c1); r.setProperty('--c2', c2);
+    r.setProperty('--c1-ink', T.inkOn(c1)); r.setProperty('--c2-ink', T.inkOn(c2));
+    r.setProperty('--page-bg', bg); r.setProperty('--page-fg', fg);
+    r.setProperty('--page-muted', fg === '#FFFFFF' || T.contrast(fg, '#FFFFFF') < 1.5 ? 'rgba(255,255,255,.82)' : 'rgba(26,53,60,.78)');
+    // highlighted words: use the accent only where it is readable on the background
+    r.setProperty('--hl', T.contrast(c1, bg) >= 3 ? c1 : T.contrast(c2, bg) >= 3 ? c2 : fg);
+    r.setProperty('--hl2', T.contrast(c2, bg) >= 3 ? c2 : T.contrast(c1, bg) >= 3 ? c1 : fg);
+  };
   T.applyVibe = (i) => {
     const v = T.vibes[Number(i) || 0] || T.vibes[0];
-    document.documentElement.style.setProperty('--c1', v[1]);
-    document.documentElement.style.setProperty('--c2', v[2]);
+    T.applyColors({ c1: v[1], c2: v[2] });
   };
 
   /* ── menu starter lists for each kind of party ── */
@@ -237,7 +260,7 @@
     const tagTxt = { team: 'Treats', host: 'Host', menu: 'Host', admin: u && u.isSuper ? 'Super Admin' : 'Team admin' }[o.page] || 'Treats';
     const link = (href, label, page) => '<a href="' + href + '"' + (o.page === page ? ' aria-current="page"' : '') + '>' + label + '</a>';
     T.$('#top').innerHTML =
-      '<div class="wrap"><a class="brand" href="index.html"><span class="brand-mark">ST</span><span class="brand-name">SEMTITANS</span><span class="tag ' + tagCls + '">' + tagTxt + '</span></a>' +
+      '<div class="wrap"><a class="brand" href="index.html" aria-label="Semtitans Treats home"><img class="brand-logo" src="assets/brand/logo-horizontal-light.png" alt="SEMTITANS" width="175" height="40"><img class="brand-icon" src="assets/brand/icon-64.png" alt="SEMTITANS" width="38" height="38"><span class="tag ' + tagCls + '">' + tagTxt + '</span></a>' +
       '<nav class="nav" aria-label="Main">' +
       (u ? '<span class="who">Signed in as <strong>' + T.esc(u.name) + '</strong></span>' : '') +
       (u ? link('index.html', 'Team page', 'team') : '') +

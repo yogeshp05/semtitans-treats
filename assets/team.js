@@ -40,9 +40,11 @@
       if (!S.editKey) S.editKey = data.user.email;
       T.header({ page: 'team', user: data.user, perms: data.perms });
       if (!data.event) return noEvent();
-      const fk = data.event.settings.festive || 'none';
-      T.applyTheme(fk, data.event.vibe);
-      if (S.fxKey !== fk) { S.fxKey = fk; T.fxStart(fk); }
+      const st = data.event.settings, fk = st.festive || 'none';
+      T.applyTheme(fk, data.event.vibe, st.colors);
+      const fxSig = fk + '|' + (st.fx !== false);
+      if (S.fxKey !== fxSig) { S.fxKey = fxSig; T.fxStart(fk, 1, st.fx !== false); }
+      S.games = st.games !== false;
       renderFun();
       renderHero();
       const forKey = !quiet && T.param('for');
@@ -117,13 +119,13 @@
           : '<h2 style="font-size:36px">' + (other ? T.esc(T.firstName(who)) + ' hasn’t picked yet' : 'Orders are closed') + '</h2><p class="muted" style="margin:0;font-size:17px">You didn’t pick anything this time. Ask ' + T.esc(T.firstName(ev.hostName)) + ' if you still want something.</p>') +
         (sum && r.pickedBy && !other ? '<p class="pill" style="margin:0;background:#FFF1BF">' + T.esc(r.pickedBy === 'you' ? 'You' : r.pickedBy) + ' picked this for you' + (r.editable ? '. You can change it.' : '.') + '</p>' : '') +
         (sum && r.pickedBy && other ? '<p class="pill" style="margin:0;background:#FFF1BF">Picked by ' + T.esc(r.pickedBy) + '</p>' : '') +
-        (sum && !other ? '<div id="scratch-wrap" class="stack" style="gap:6px;align-items:center;width:100%"></div>' : '') +
+        (S.games && sum && !other ? '<div id="scratch-wrap" class="stack" style="gap:6px;align-items:center;width:100%"></div>' : '') +
         '<div class="row" style="justify-content:center">' +
         (r && r.editable ? '<button class="btn btn-ghost" id="change">' + (sum ? 'Change ' + (other ? 'their' : 'my') + ' pick' : 'Pick for ' + T.esc(T.firstName(who))) + '</button>' : '') +
         (S.editKey !== u.email ? '<button class="btn btn-soft" id="back-me">Back to my pick</button>' : '') +
         '</div></div>';
       S.doneSig = JSON.stringify([r && r.picks, r && r.note, r && r.pickedBy, ev.closed]);
-      const sw = T.$('#scratch-wrap'); if (sw) T.scratchCard(sw, ev.settings.festive);
+      const sw = T.$('#scratch-wrap'); if (sw) T.scratchCard(sw, ev.settings.festive, u.name, ev.id);
       const c = T.$('#change'); if (c) c.onclick = () => { S.mode = 'pick'; renderCard(); };
       const b = T.$('#back-me'); if (b) b.onclick = () => startEdit(u.email);
       return;
@@ -137,7 +139,7 @@
       if (!sec.items.length) return;
       const chosen = S.sel[sec.name] || [];
       html += '<fieldset class="stack" style="gap:10px;border:none;padding:0;margin:0"><legend class="sec-head" style="padding:0;margin-bottom:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h3 style="display:inline">' + T.esc(sec.name) + '</h3> <span class="pill">' + (sec.multi ? 'Pick any' : 'Pick one') + '</span>' +
-        (sec.items.length > 1 ? '<button type="button" class="spin-btn" data-spin="' + si + '" aria-label="Spin the wheel for ' + T.esc(sec.name) + '">🎡 Can’t decide? Spin</button>' : '') + '</legend><div class="items">';
+        (S.games && sec.items.length > 1 ? '<button type="button" class="spin-btn" data-spin="' + si + '" aria-label="Spin the wheel for ' + T.esc(sec.name) + '">🎡 Can’t decide? Spin</button>' : '') + '</legend><div class="items">';
       sec.items.concat([SKIP]).forEach((it) => {
         const n = counts[sec.name + '|' + it] || 0;
         html += '<button type="button" class="item' + (it === SKIP ? ' skip' : '') + '" aria-pressed="' + (chosen.indexOf(it) >= 0) + '" data-s="' + si + '" data-i="' + T.esc(it) + '"><strong>' + T.esc(it) + '</strong><small>' + (it === SKIP ? 'Not for me' : n + ' picked so far') + '</small></button>';
@@ -203,8 +205,10 @@
   /* ───── games ───── */
   function renderFun() {
     const d = S.data, fun = T.$('#fun');
-    fun.hidden = !d || !d.event;
+    fun.hidden = !d || !d.event || !S.games;
     if (fun.hidden) return;
+    const gm = T.festiveOf(d.event.settings.festive).game || T.festive.none.game;
+    T.$('#catch-title').textContent = gm.title.replace(/!$/, '');
     const lb = d.leaderboard || [];
     T.$('#leaderboard').innerHTML = lb.length
       ? lb.map((x, i) => '<div class="lb-row"><span class="rk">' + (['🥇', '🥈', '🥉'][i] || (i + 1)) + '</span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + T.esc(x.name) + '</span><strong>' + x.score + '</strong></div>').join('')

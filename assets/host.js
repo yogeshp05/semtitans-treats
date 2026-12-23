@@ -34,8 +34,9 @@
     if (!(d.event.can.orders || d.event.can.custom || d.event.can.menu)) return noAccess(d);
     S.vibe = d.event.vibe;
     S.fest = d.event.settings.festive || 'none';
-    T.applyTheme(S.fest, S.vibe);
-    T.fxStart(S.fest, 0.3);
+    S.colors = Object.assign({}, d.event.settings.colors || {});
+    T.applyTheme(S.fest, S.vibe, S.colors);
+    T.fxStart(S.fest, 0.3, d.event.settings.fx !== false);
     history.replaceState(null, '', 'host.html?event=' + encodeURIComponent(d.event.id));
     render();
   }
@@ -57,7 +58,7 @@
       '<div class="field"><label for="n-head">Headline on the team page</label><input class="input" id="n-head" maxlength="140" placeholder="e.g. We hit our *Q3 target*!"><span class="muted" style="font-size:13px">Put *stars* around words to make them pop in colour.</span></div>' +
       '<div class="row" style="align-items:flex-start"><div class="field" style="flex:1 1 220px"><label for="n-close">Orders close</label><input class="input" type="datetime-local" id="n-close" value="' + T.todayAt('16:30') + '"></div>' +
       '<div class="field" style="flex:1 1 220px"><label for="n-start">Party starts</label><input class="input" type="datetime-local" id="n-start" value="' + T.todayAt('17:30') + '"></div></div>' +
-      '<div class="field"><label for="n-fest">Festive theme <span class="muted" style="font-weight:400">(optional)</span></label><select class="input" id="n-fest">' + T.festiveKeys.map((k) => '<option value="' + k + '">' + T.esc(T.festive[k].icon + ' ' + T.festive[k].label) + '</option>').join('') + '</select></div>' +
+      '<div class="field"><label for="n-fest">Festive theme <span class="muted" style="font-weight:400">(optional)</span></label><select class="input" id="n-fest">' + T.festiveOptions('none') + '</select></div>' +
       '<div class="stack" style="gap:10px"><span class="label">What kind of party is it? <span class="muted" style="font-weight:400">Pick as many as you like.</span></span><div class="row" id="n-types">' +
       types.map((k) => '<button type="button" class="type-chip" data-k="' + k + '" aria-pressed="' + (S.newTypes.indexOf(k) >= 0) + '"><span class="tick" aria-hidden="true">✓</span>' + T.esc(T.templates[k].label) + '</button>').join('') +
       '</div><span class="muted" style="font-size:13px">This gives you a starter menu. You can change everything on the next screen.</span></div>' +
@@ -282,7 +283,9 @@
   /* ───── customize ───── */
   function customizeHtml() {
     const ev = S.data.event, st = ev.settings;
-    const tog = (k, label) => '<button type="button" class="toggle" role="switch" data-k="' + k + '" aria-checked="' + !!st[k] + '"><span>' + label + '</span><span class="switch" aria-hidden="true"></span></button>';
+    const tog = (k, label) => '<button type="button" class="toggle" role="switch" data-k="' + k + '" aria-checked="' + (k === 'fx' || k === 'games' ? st[k] !== false : !!st[k]) + '"><span>' + label + '</span><span class="switch" aria-hidden="true"></span></button>';
+    const base = T.themeColors(S.fest, S.vibe), col = (k) => (T.isHex(S.colors[k]) ? S.colors[k] : null);
+    const colorRow = (k, label, val) => '<label class="row between" style="flex-wrap:nowrap;min-height:44px;font-size:14px"><span>' + label + '</span><input type="color" data-col="' + k + '" value="' + val + '" style="width:52px;height:36px;border:1.5px solid var(--line);border-radius:10px;padding:2px;background:#fff;cursor:pointer"></label>';
     return '<form class="card stack" id="cust" style="box-shadow:0 10px 0 #FFE3EE;gap:16px">' +
       '<div class="stack" style="gap:4px"><h2 style="font-size:22px">Customize this party</h2><span class="muted" style="font-size:13px">Changes show on the team page after you save.</span></div>' +
       '<div class="field"><label for="c-title">Party name</label><input class="input" id="c-title" maxlength="80" value="' + T.esc(ev.title) + '"></div>' +
@@ -290,15 +293,21 @@
       '<div class="field"><label for="c-close">Orders close</label><input class="input" type="datetime-local" id="c-close" value="' + T.esc(ev.closeAt) + '"></div>' +
       '<div class="field"><label for="c-start">Party starts</label><input class="input" type="datetime-local" id="c-start" value="' + T.esc(ev.startAt) + '"></div>' +
       '<div class="stack" style="gap:8px"><div class="row between"><span class="label">Festive theme</span><span class="muted" style="font-size:13px;font-weight:600" id="fest-name">' + T.esc(T.festiveOf(S.fest).label) + '</span></div>' +
-      '<div class="row" id="fest-pick" role="group" aria-label="Festive theme" style="gap:6px">' + T.festiveKeys.map((k) => '<button type="button" class="pill" data-fest="' + k + '" aria-pressed="' + (k === S.fest) + '" title="' + T.esc(T.festive[k].label) + '" style="border:1.5px solid var(--line);cursor:pointer;min-height:38px">' + T.esc(T.festive[k].icon) + ' ' + T.esc(k === 'none' ? 'None' : T.festive[k].label.split(' /')[0]) + '</button>').join('') + '</div>' +
-      '<span class="muted" style="font-size:12px">Adds festive colours, animations and a greeting to the team page.</span></div>' +
+      '<label class="sr" for="c-fest">Festive theme</label><select class="input" id="c-fest" style="height:46px">' + T.festiveOptions(S.fest) + '</select>' +
+      '<span class="muted" style="font-size:12px">Adds the festival’s colours, animations, greeting and game to the team page.</span>' +
+      tog('fx', 'Festive animations') + tog('games', 'Games (spin, catch, scratch card)') + '</div>' +
       '<div class="stack" style="gap:8px" id="vibe-wrap"' + (S.fest !== 'none' ? ' hidden' : '') + '><div class="row between"><span class="label">Party vibe</span><span class="muted" style="font-size:13px;font-weight:600" id="vibe-name">' + T.esc(T.vibes[S.vibe][0]) + '</span></div>' +
       '<div class="swatches">' + T.vibes.map((v, i) => '<button type="button" class="swatch" data-v="' + i + '" aria-label="' + T.esc(v[0]) + '" aria-pressed="' + (i === S.vibe) + '" style="background:' + v[1] + '"></button>').join('') + '</div></div>' +
+      '<details id="colors" class="stack"' + (Object.keys(S.colors).length ? ' open' : '') + ' style="border-top:1px solid #F0F4F6;padding-top:8px"><summary style="cursor:pointer;font-weight:600;font-size:14px;min-height:36px;display:flex;align-items:center">Colours <span class="muted" style="font-weight:400;margin-left:6px">(optional)</span></summary>' +
+        colorRow('c1', 'Buttons and highlights', col('c1') || base.c1) + colorRow('c2', 'Second accent', col('c2') || base.c2) + colorRow('bg', 'Page background', col('bg') || '#1A353C') + colorRow('fg', 'Page text', col('fg') || '#FFFFFF') +
+        '<p id="col-warn" class="pill" style="margin:4px 0 0;background:#FFF4D6;color:#6B4E00" hidden></p>' +
+        '<button type="button" class="btn btn-soft btn-sm" id="col-reset" style="align-self:flex-start;margin-top:6px">Reset to theme colours</button>' +
+        '<span class="muted" style="font-size:12px">Text on buttons switches between white and dark automatically so it stays readable.</span></details>' +
       '<div class="stack" style="gap:8px"><span class="muted" style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;margin-top:6px">Preview of the team page</span>' +
       '<div class="vibe-preview"><span aria-hidden="true" style="position:absolute;top:10px;right:16px;width:10px;height:14px;background:var(--c1);transform:rotate(25deg)"></span><span aria-hidden="true" style="position:absolute;top:34px;right:46px;width:8px;height:8px;border-radius:50%;background:var(--c2)"></span>' +
-      '<span id="prev-sticker" style="align-self:flex-start;background:var(--c2);color:var(--ink);font-family:var(--display);font-weight:600;font-size:11px;padding:3px 10px;border-radius:999px;transform:rotate(-2deg)">' + T.esc(T.festiveOf(S.fest).sticker || 'It’s party o’clock!') + '</span><span id="prev-icon" aria-hidden="true" style="position:absolute;bottom:12px;right:16px;font-size:34px">' + T.esc(S.fest !== 'none' ? T.festiveOf(S.fest).icon : '') + '</span>' +
+      '<span id="prev-sticker" style="align-self:flex-start;background:var(--c2);color:var(--c2-ink);font-family:var(--display);font-weight:600;font-size:11px;padding:3px 10px;border-radius:999px;transform:rotate(-2deg)">' + T.esc(T.festiveOf(S.fest).sticker || 'It’s party o’clock!') + '</span><span id="prev-icon" aria-hidden="true" style="position:absolute;bottom:12px;right:16px;font-size:34px">' + T.esc(S.fest !== 'none' ? T.festiveOf(S.fest).icon : '') + '</span>' +
       '<span style="font-family:var(--display);font-weight:700;font-size:19px;line-height:1.15;max-width:230px" id="prev-head"></span>' +
-      '<span style="align-self:flex-start;background:var(--c1);color:var(--ink);font-family:var(--display);font-weight:600;font-size:13px;padding:7px 14px;border-radius:999px">Count me in!</span></div></div>' +
+      '<span style="align-self:flex-start;background:var(--c1);color:var(--c1-ink);font-family:var(--display);font-weight:600;font-size:13px;padding:7px 14px;border-radius:999px">Count me in!</span></div></div>' +
       '<div class="stack" style="gap:0">' + tog('allowGuests', 'Let people add guests') +
       '<div class="stack" id="guest-opts" style="gap:10px;padding:6px 0 10px;border-bottom:1px solid #F0F4F6">' +
         '<div class="field"><label for="c-gmode" style="font-size:14px;font-weight:400">Who can add guests</label><select class="input" id="c-gmode" style="height:42px">' +
@@ -323,20 +332,40 @@
     prev();
     T.$('#c-head').addEventListener('input', prev);
     T.$$('#cust .swatch').forEach((b) => b.addEventListener('click', () => {
-      S.vibe = Number(b.dataset.v); T.applyTheme(S.fest, S.vibe);
+      S.vibe = Number(b.dataset.v); T.applyTheme(S.fest, S.vibe, S.colors);
       T.$$('#cust .swatch').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
       T.$('#vibe-name').textContent = T.vibes[S.vibe][0];
     }));
-    T.$$('#fest-pick [data-fest]').forEach((b) => b.addEventListener('click', () => {
-      S.fest = b.dataset.fest; S.dirty = true;
-      T.$$('#fest-pick [data-fest]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    T.$('#c-fest').addEventListener('change', (e) => {
+      S.fest = e.target.value; S.dirty = true;
       const f = T.festiveOf(S.fest);
       T.$('#fest-name').textContent = f.label;
       T.$('#vibe-wrap').hidden = S.fest !== 'none';
       T.$('#prev-sticker').textContent = f.sticker || 'It’s party o’clock!';
       T.$('#prev-icon').textContent = S.fest !== 'none' ? f.icon : '';
-      T.applyTheme(S.fest, S.vibe); T.fxStart(S.fest, 0.3);
+      // pickers follow the new theme unless the host chose their own colours
+      const b2 = T.themeColors(S.fest, S.vibe);
+      if (!T.isHex(S.colors.c1)) T.$('[data-col="c1"]').value = b2.c1;
+      if (!T.isHex(S.colors.c2)) T.$('[data-col="c2"]').value = b2.c2;
+      T.applyTheme(S.fest, S.vibe, S.colors); T.fxStart(S.fest, 0.3, T.$('[data-k="fx"]').getAttribute('aria-checked') === 'true');
+    });
+    const checkColors = () => {
+      const bg = T.$('[data-col="bg"]').value, fg = T.$('[data-col="fg"]').value, w = T.$('#col-warn');
+      const ratio = T.contrast(bg, fg);
+      w.hidden = ratio >= 4.5;
+      w.textContent = 'Page text is hard to read on this background (contrast ' + ratio.toFixed(1) + ':1). Pick a lighter text or darker background.';
+    };
+    T.$$('[data-col]').forEach((inp) => inp.addEventListener('input', () => {
+      S.colors[inp.dataset.col] = inp.value; S.dirty = true;
+      T.applyTheme(S.fest, S.vibe, S.colors); checkColors();
     }));
+    checkColors();
+    T.$('#col-reset').addEventListener('click', () => {
+      S.colors = {}; S.dirty = true;
+      const b2 = T.themeColors(S.fest, S.vibe);
+      T.$('[data-col="c1"]').value = b2.c1; T.$('[data-col="c2"]').value = b2.c2; T.$('[data-col="bg"]').value = '#1A353C'; T.$('[data-col="fg"]').value = '#FFFFFF';
+      T.applyTheme(S.fest, S.vibe, S.colors); checkColors();
+    });
     T.$$('#cust .toggle').forEach((b) => b.addEventListener('click', () => b.setAttribute('aria-checked', String(b.getAttribute('aria-checked') !== 'true'))));
     const gm = T.$('#c-gmode'); gm.addEventListener('change', () => { T.$('#c-gallow-wrap').hidden = gm.value !== 'chosen'; });
     T.$$('#c-gallow [data-allow]').forEach((b) => b.addEventListener('click', () => { b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')); S.dirty = true; }));
@@ -346,6 +375,8 @@
       const settings = {}; T.$$('#cust .toggle').forEach((b) => { settings[b.dataset.k] = b.getAttribute('aria-checked') === 'true'; });
       settings.guestLimit = Number(T.$('#c-glimit').value);
       settings.festive = S.fest;
+      settings.colors = S.colors;
+      if (T.contrast(T.$('[data-col="bg"]').value, T.$('[data-col="fg"]').value) < 3 && !window.confirm('The page text will be hard to read with these colours. Save anyway?')) { btn.disabled = false; btn.textContent = 'Save changes'; return; }
       settings.guestCap = T.$('#c-gcap').value === '' ? 0 : Number(T.$('#c-gcap').value);
       settings.guestMode = T.$('#c-gmode').value;
       settings.guestAllow = T.$$('#c-gallow [data-allow]').filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.allow);

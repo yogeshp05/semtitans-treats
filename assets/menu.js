@@ -24,7 +24,7 @@
       S.ev = d.event;
       S.menu = d.event.menu.length ? d.event.menu.map((s) => ({ name: s.name, multi: s.multi, items: s.items.slice(), prices: Object.assign({}, s.prices || {}) })) : [{ name: 'Menu', multi: false, items: [] }];
       S.types = T.detectTemplates(S.menu);
-      T.applyTheme(d.event.settings.festive, d.event.vibe);
+      T.applyTheme(d.event.settings.festive, d.event.vibe, d.event.settings.colors);
       render();
       if (T.param('fresh')) T.toast('Party created! Now shape the menu.');
     } catch (err) { if (err.code !== 'signin') T.errorBox(app, err); }
