@@ -5,7 +5,7 @@
   const SKIP = 'Skip';
 
   T.applyVibe(0);
-  T.confetti(30);
+  T.fxStart('none');
 
   /** "We got our *first* win" → highlighted words between asterisks */
   const headlineHtml = (h) => T.esc(h || 'Party time!').replace(/\*(.+?)\*/g, '<span class="hl">$1</span>');
@@ -40,12 +40,19 @@
       if (!S.editKey) S.editKey = data.user.email;
       T.header({ page: 'team', user: data.user, perms: data.perms });
       if (!data.event) return noEvent();
-      T.applyVibe(data.event.vibe);
+      const fk = data.event.settings.festive || 'none';
+      T.applyTheme(fk, data.event.vibe);
+      if (S.fxKey !== fk) { S.fxKey = fk; T.fxStart(fk); }
+      renderFun();
       renderHero();
       const forKey = !quiet && T.param('for');
       if (forKey && data.responses.some((r) => r.key === forKey && r.editable)) { S.editKey = forKey; history.replaceState(null, '', 'index.html?event=' + encodeURIComponent(data.event.id)); startEdit(forKey); }
       else if (!quiet || (data.event.closed && S.mode === 'pick')) startEdit(S.editKey, true);
-      else if (S.mode === 'done') renderCard();
+      else if (S.mode === 'done') {
+        // only redraw the "done" card if the pick changed, so a half-scratched card isn't reset
+        const r = rowFor(S.editKey), sig = JSON.stringify([r && r.picks, r && r.note, r && r.pickedBy, data.event.closed]);
+        if (sig !== S.doneSig) renderCard();
+      }
       renderBoard();
     } catch (err) {
       if (err.code === 'signin' || err.code === 'domain' || err.code === 'left') return;
@@ -71,7 +78,9 @@
     T.$('#subline').innerHTML = ev.closed
       ? T.esc(host) + ' is hosting <strong>' + T.esc(ev.title) + '</strong>. Orders are closed now' + (start ? '. See you at <strong>' + T.esc(start) + '</strong>!' : '.')
       : T.esc(host) + ' is hosting <strong>' + T.esc(ev.title) + '</strong>. Pick from the menu' + (close ? ' before <strong>' + T.esc(close) + '</strong>' : '') + '.' + (start ? ' We eat at <strong>' + T.esc(start) + '</strong>.' : '');
-    T.$('#sticker').textContent = ev.closed ? 'Orders are closed' : 'It’s party o’clock!';
+    const ft = T.festiveOf(ev.settings.festive);
+    T.$('#sticker').textContent = ev.closed ? 'Orders are closed' : (ft.sticker || 'It’s party o’clock!');
+    T.$('#badge-deco').textContent = ft.badge || '';
     T.$('#badge-wrap').hidden = false;
     T.$('#answered').textContent = d.answered;
     T.$('#answered-of').innerHTML = 'of ' + d.total + ' snackers<br>are in';
@@ -108,10 +117,13 @@
           : '<h2 style="font-size:36px">' + (other ? T.esc(T.firstName(who)) + ' hasn’t picked yet' : 'Orders are closed') + '</h2><p class="muted" style="margin:0;font-size:17px">You didn’t pick anything this time. Ask ' + T.esc(T.firstName(ev.hostName)) + ' if you still want something.</p>') +
         (sum && r.pickedBy && !other ? '<p class="pill" style="margin:0;background:#FFF1BF">' + T.esc(r.pickedBy === 'you' ? 'You' : r.pickedBy) + ' picked this for you' + (r.editable ? '. You can change it.' : '.') + '</p>' : '') +
         (sum && r.pickedBy && other ? '<p class="pill" style="margin:0;background:#FFF1BF">Picked by ' + T.esc(r.pickedBy) + '</p>' : '') +
+        (sum && !other ? '<div id="scratch-wrap" class="stack" style="gap:6px;align-items:center;width:100%"></div>' : '') +
         '<div class="row" style="justify-content:center">' +
         (r && r.editable ? '<button class="btn btn-ghost" id="change">' + (sum ? 'Change ' + (other ? 'their' : 'my') + ' pick' : 'Pick for ' + T.esc(T.firstName(who))) + '</button>' : '') +
         (S.editKey !== u.email ? '<button class="btn btn-soft" id="back-me">Back to my pick</button>' : '') +
         '</div></div>';
+      S.doneSig = JSON.stringify([r && r.picks, r && r.note, r && r.pickedBy, ev.closed]);
+      const sw = T.$('#scratch-wrap'); if (sw) T.scratchCard(sw, ev.settings.festive);
       const c = T.$('#change'); if (c) c.onclick = () => { S.mode = 'pick'; renderCard(); };
       const b = T.$('#back-me'); if (b) b.onclick = () => startEdit(u.email);
       return;
@@ -124,7 +136,8 @@
     ev.menu.forEach((sec, si) => {
       if (!sec.items.length) return;
       const chosen = S.sel[sec.name] || [];
-      html += '<fieldset class="stack" style="gap:10px;border:none;padding:0;margin:0"><legend class="sec-head" style="padding:0;margin-bottom:10px"><h3 style="display:inline">' + T.esc(sec.name) + '</h3> <span class="pill">' + (sec.multi ? 'Pick any' : 'Pick one') + '</span></legend><div class="items">';
+      html += '<fieldset class="stack" style="gap:10px;border:none;padding:0;margin:0"><legend class="sec-head" style="padding:0;margin-bottom:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h3 style="display:inline">' + T.esc(sec.name) + '</h3> <span class="pill">' + (sec.multi ? 'Pick any' : 'Pick one') + '</span>' +
+        (sec.items.length > 1 ? '<button type="button" class="spin-btn" data-spin="' + si + '" aria-label="Spin the wheel for ' + T.esc(sec.name) + '">🎡 Can’t decide? Spin</button>' : '') + '</legend><div class="items">';
       sec.items.concat([SKIP]).forEach((it) => {
         const n = counts[sec.name + '|' + it] || 0;
         html += '<button type="button" class="item' + (it === SKIP ? ' skip' : '') + '" aria-pressed="' + (chosen.indexOf(it) >= 0) + '" data-s="' + si + '" data-i="' + T.esc(it) + '"><strong>' + T.esc(it) + '</strong><small>' + (it === SKIP ? 'Not for me' : n + ' picked so far') + '</small></button>';
@@ -149,6 +162,16 @@
       S.sel[sec.name] = cur; S.touched = true;
       T.$$('.item[data-s="' + b.dataset.s + '"]', card).forEach((x) => x.setAttribute('aria-pressed', String(cur.indexOf(x.dataset.i) >= 0)));
     }));
+    T.$$('[data-spin]', card).forEach((b) => b.addEventListener('click', () => {
+      const si = Number(b.dataset.spin), sec = ev.menu[si];
+      T.spinWheel(sec.name, sec.items, (it) => {
+        let cur = (S.sel[sec.name] || []).filter((x) => x !== SKIP);
+        if (sec.multi) { if (cur.indexOf(it) < 0) cur.push(it); } else cur = [it];
+        S.sel[sec.name] = cur; S.touched = true;
+        T.$$('.item[data-s="' + si + '"]', card).forEach((x) => x.setAttribute('aria-pressed', String(cur.indexOf(x.dataset.i) >= 0)));
+        T.toast('The wheel picked ' + it + '!');
+      });
+    }));
     const note = T.$('#note'); if (note) note.addEventListener('input', () => { S.note = note.value; S.touched = true; });
     const cancel = T.$('#cancel'); if (cancel) cancel.onclick = () => { S.mode = 'done'; renderCard(); };
     const rg = T.$('#rm-guest'); if (rg) rg.onclick = async () => {
@@ -167,7 +190,7 @@
     const btn = T.$('#submit'); btn.disabled = true; btn.textContent = 'Saving…';
     try {
       await T.api('savePick', { eventId: S.data.event.id, key: S.editKey, picks: S.sel, note: S.note });
-      T.burst();
+      T.fxBurst();
       S.touched = false;
       await load(true);
       S.mode = 'done'; renderCard();
@@ -176,6 +199,28 @@
       btn.disabled = false; btn.textContent = 'Count me in!';
     } finally { S.busy = false; }
   }
+
+  /* ───── games ───── */
+  function renderFun() {
+    const d = S.data, fun = T.$('#fun');
+    fun.hidden = !d || !d.event;
+    if (fun.hidden) return;
+    const lb = d.leaderboard || [];
+    T.$('#leaderboard').innerHTML = lb.length
+      ? lb.map((x, i) => '<div class="lb-row"><span class="rk">' + (['🥇', '🥈', '🥉'][i] || (i + 1)) + '</span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + T.esc(x.name) + '</span><strong>' + x.score + '</strong></div>').join('')
+      : '<p style="margin:0;color:var(--mist);font-size:14px">No scores yet. Be the first!</p>';
+    T.$('#my-best').textContent = d.myBest ? 'Your best: ' + d.myBest : '';
+  }
+  T.$('#play-catch').addEventListener('click', () => {
+    if (!S.data || !S.data.event) return;
+    T.catchGame(S.data.event.settings.festive, async (score) => {
+      try {
+        const r = await T.api('saveScore', { eventId: S.data.event.id, score: score });
+        S.data.leaderboard = r.leaderboard; S.data.myBest = r.myBest; renderFun();
+        if (r.newBest && score > 0) T.toast('New personal best: ' + score + '!');
+      } catch (err) { T.toast(err.message, true); }
+    });
+  });
 
   /* ───── party board ───── */
   function renderBoard() {

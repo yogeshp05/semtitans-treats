@@ -217,3 +217,20 @@ button.bcard:hover { transform: rotate(-1deg); }
   .card { padding: 18px; }
 }
 .pill[aria-pressed="true"] { background: var(--ink) !important; color: #fff; border-color: var(--ink) !important; }
+
+/* festive effects + games */
+.fx-canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 0; }
+.fx-switch { position: fixed; left: 14px; bottom: 14px; z-index: 60; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1.5px solid rgba(255,255,255,.35); background: rgba(26,53,60,.85); color: #fff; font-size: 13px; font-weight: 600; backdrop-filter: blur(6px); }
+.fx-switch[aria-pressed="false"] { opacity: .75; }
+.modal-back { position: fixed; inset: 0; z-index: 80; background: rgba(10,25,30,.6); display: grid; place-items: center; padding: 16px; }
+.modal { background: #fff; color: var(--ink); border-radius: 24px; padding: 22px; width: min(420px, 100%); max-height: 94vh; overflow: auto; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 30px 60px rgba(0,0,0,.35); }
+.modal-x { width: 40px; height: 40px; border-radius: 50%; border: none; background: #F0F4F6; font-size: 24px; line-height: 1; color: var(--ink); }
+.spin-btn { min-height: 34px; padding: 0 12px; border-radius: 999px; border: 1.5px dashed var(--line); background: #fff; font-size: 13px; font-weight: 600; color: var(--ink); }
+.scratch { position: relative; width: 320px; max-width: 100%; height: 120px; border-radius: 16px; overflow: hidden; align-self: center; }
+.scratch canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; border-radius: 16px; }
+.scratch-msg { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 10px 16px; text-align: center; background: #FFF8E1; color: var(--ink); font-size: 15px; line-height: 1.35; }
+.fun { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 16px; }
+.lb-row { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 12px; background: rgba(255,255,255,.08); font-size: 14px; }
+.lb-row .rk { width: 26px; font-family: var(--display); font-weight: 700; color: var(--c2); }
+.badge-deco { position: absolute; top: -18px; left: 8px; font-size: 54px; transform: rotate(-18deg); z-index: 2; filter: drop-shadow(0 4px 6px rgba(0,0,0,.25)); }
+@media (max-width: 600px) { .badge-deco { font-size: 42px; } .fx-switch { left: 10px; bottom: 10px; } }

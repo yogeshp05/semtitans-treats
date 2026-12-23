@@ -54,8 +54,10 @@ const SHEETS = {
   Events:    ['id', 'title', 'headline', 'closeAt', 'startAt', 'vibe', 'menu', 'settings', 'status', 'host', 'createdAt'],
   Responses: ['eventId', 'key', 'name', 'owner', 'picks', 'note', 'updatedAt', 'pickedBy'],
   Settings:  ['key', 'value'],
-  Log:       ['time', 'actor', 'action']
+  Log:       ['time', 'actor', 'action'],
+  Scores:    ['eventId', 'email', 'name', 'best', 'updatedAt']
 };
+const FESTIVE = ['none', 'christmas', 'newyear', 'diwali', 'holi', 'birthday', 'anniversary', 'eid', 'ganesh', 'onam', 'navratri', 'sankranti', 'rakhi', 'national'];
 
 /* ───────────────────────── entry points ───────────────────────── */
 
@@ -125,7 +127,7 @@ function setup() {
   log_('setup', 'Created the sheets and the first event');
 }
 
-function defaultSettings_() { return { allowGuests: true, guestLimit: 1, guestCap: 0, guestMode: 'everyone', guestAllow: [], showBoard: true, autoClose: true, allowNote: true }; }
+function defaultSettings_() { return { festive: 'none', allowGuests: true, guestLimit: 1, guestCap: 0, guestMode: 'everyone', guestAllow: [], showBoard: true, autoClose: true, allowNote: true }; }
 const isNonEmp_ = (k) => String(k).indexOf('nonemp:') === 0;
 /** Who may add a guest at this party, and whether the guest list is full. Hosts and admins always may. */
 function guestRules_(me, ev, all) {
@@ -149,9 +151,17 @@ const isRemoved_ = (k) => String(k).indexOf('removed:') === 0;
 /* ───────────────────────── sheet helpers ───────────────────────── */
 
 function sheet_(name) {
-  const sh = SpreadsheetApp.getActive().getSheetByName(name);
+  const ss = SpreadsheetApp.getActive();
+  let sh = ss.getSheetByName(name);
+  if (!sh && SHEETS[name]) { sh = ss.insertSheet(name); sh.appendRow(SHEETS[name]); sh.setFrozenRows(1); } // tabs added by newer versions
   if (!sh) throw fail_('server', 'The "' + name + '" tab is missing. Run setup() in Apps Script.');
   return sh;
+}
+function leaderboard_(eventId, me) {
+  const rows = rows_('Scores').filter((r) => String(r.eventId) === String(eventId));
+  rows.sort((a, b) => Number(b.best) - Number(a.best));
+  const mine = rows.find((r) => String(r.email).toLowerCase() === me.email);
+  return { leaderboard: rows.slice(0, 5).map((r) => ({ name: r.name, score: Number(r.best) || 0 })), myBest: mine ? Number(mine.best) || 0 : 0 };
 }
 function rows_(name) {
   if (MEMO[name]) return MEMO[name].map((r) => Object.assign({}, r));
@@ -431,7 +441,8 @@ const API = {
       pendingPeople: pickFor ? people.filter((p) => !answeredKeys[String(p.email).toLowerCase()]).map((p) => ({ key: String(p.email).toLowerCase(), name: p.name || p.email })) : [],
       canPickFor: pickFor,
       responses: visible,
-      guests: guestRules_(me, ev, all)
+      guests: guestRules_(me, ev, all),
+      leaderboard: leaderboard_(ev.id, me).leaderboard, myBest: leaderboard_(ev.id, me).myBest
     };
   },
 
@@ -471,6 +482,19 @@ const API = {
       }
       if (pickedBy) log_(me.email, (existing && existing.picks ? 'changed ' : 'picked for ') + (existing ? existing.name : key) + ' in “' + ev.title + '”');
       return { saved: true, picks: picks, note: note };
+    });
+  },
+
+  /** Best "Catch the treats" score per person per party. */
+  saveScore: function (me, b) {
+    return withLock_(() => {
+      const ev = getEvent_(b.eventId);
+      const score = Math.max(0, Math.min(300, Math.floor(Number(b.score) || 0))); // a 20-second round can't honestly go higher
+      const row = rows_('Scores').find((r) => String(r.eventId) === ev.id && String(r.email).toLowerCase() === me.email);
+      let newBest = false;
+      if (!row) { append_('Scores', { eventId: ev.id, email: me.email, name: me.name, best: score, updatedAt: new Date().toISOString() }); newBest = true; }
+      else if (score > Number(row.best)) { update_('Scores', row._row, { best: score, name: me.name, updatedAt: new Date().toISOString() }); newBest = true; }
+      return Object.assign({ newBest: newBest }, leaderboard_(ev.id, me));
     });
   },
 
@@ -690,6 +714,7 @@ function pickSettings_(s) {
   if (s && typeof s === 'object') ['allowGuests', 'showBoard', 'autoClose', 'allowNote'].forEach((k) => { if (s[k] !== undefined) out[k] = !!s[k]; });
   if (s && s.guestLimit !== undefined) out.guestLimit = Math.max(1, Math.min(5, Number(s.guestLimit) || 1));
   if (s && s.guestCap !== undefined) out.guestCap = Math.max(0, Math.min(500, Math.floor(Number(s.guestCap) || 0)));
+  if (s && s.festive !== undefined) out.festive = FESTIVE.indexOf(s.festive) >= 0 ? s.festive : 'none';
   if (s && s.guestMode !== undefined) out.guestMode = ['everyone', 'chosen', 'host'].indexOf(s.guestMode) >= 0 ? s.guestMode : 'everyone';
   if (s && Array.isArray(s.guestAllow)) out.guestAllow = s.guestAllow.map((e) => String(e).toLowerCase().trim()).filter((e) => e.endsWith('@' + CONFIG.ALLOWED_DOMAIN)).slice(0, 200);
   return out;

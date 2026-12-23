@@ -24,7 +24,7 @@
       S.ev = d.event;
       S.menu = d.event.menu.length ? d.event.menu.map((s) => ({ name: s.name, multi: s.multi, items: s.items.slice(), prices: Object.assign({}, s.prices || {}) })) : [{ name: 'Menu', multi: false, items: [] }];
       S.types = T.detectTemplates(S.menu);
-      T.applyVibe(d.event.vibe);
+      T.applyTheme(d.event.settings.festive, d.event.vibe);
       render();
       if (T.param('fresh')) T.toast('Party created! Now shape the menu.');
     } catch (err) { if (err.code !== 'signin') T.errorBox(app, err); }
@@ -140,7 +140,7 @@
       const ev = await T.api('updateEvent', { eventId: S.ev.id, patch: { menu: S.menu.filter((s) => s.items.length) } });
       S.ev = ev; S.menu = ev.menu.map((s) => ({ name: s.name, multi: s.multi, items: s.items.slice(), prices: Object.assign({}, s.prices || {}) }));
       S.dirty = false; S.saving = false; render();
-      T.burst(); T.toast('Menu is live! Guests can pick now.');
+      T.fxBurst(); T.toast('Menu is live! Guests can pick now.');
     } catch (err) { S.saving = false; render(); T.toast(err.message, true); }
   }
 })();

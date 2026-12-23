@@ -33,7 +33,9 @@
     if (!d.event) return noAccess(d);
     if (!(d.event.can.orders || d.event.can.custom || d.event.can.menu)) return noAccess(d);
     S.vibe = d.event.vibe;
-    T.applyVibe(S.vibe);
+    S.fest = d.event.settings.festive || 'none';
+    T.applyTheme(S.fest, S.vibe);
+    T.fxStart(S.fest, 0.3);
     history.replaceState(null, '', 'host.html?event=' + encodeURIComponent(d.event.id));
     render();
   }
@@ -55,6 +57,7 @@
       '<div class="field"><label for="n-head">Headline on the team page</label><input class="input" id="n-head" maxlength="140" placeholder="e.g. We hit our *Q3 target*!"><span class="muted" style="font-size:13px">Put *stars* around words to make them pop in colour.</span></div>' +
       '<div class="row" style="align-items:flex-start"><div class="field" style="flex:1 1 220px"><label for="n-close">Orders close</label><input class="input" type="datetime-local" id="n-close" value="' + T.todayAt('16:30') + '"></div>' +
       '<div class="field" style="flex:1 1 220px"><label for="n-start">Party starts</label><input class="input" type="datetime-local" id="n-start" value="' + T.todayAt('17:30') + '"></div></div>' +
+      '<div class="field"><label for="n-fest">Festive theme <span class="muted" style="font-weight:400">(optional)</span></label><select class="input" id="n-fest">' + T.festiveKeys.map((k) => '<option value="' + k + '">' + T.esc(T.festive[k].icon + ' ' + T.festive[k].label) + '</option>').join('') + '</select></div>' +
       '<div class="stack" style="gap:10px"><span class="label">What kind of party is it? <span class="muted" style="font-weight:400">Pick as many as you like.</span></span><div class="row" id="n-types">' +
       types.map((k) => '<button type="button" class="type-chip" data-k="' + k + '" aria-pressed="' + (S.newTypes.indexOf(k) >= 0) + '"><span class="tick" aria-hidden="true">✓</span>' + T.esc(T.templates[k].label) + '</button>').join('') +
       '</div><span class="muted" style="font-size:13px">This gives you a starter menu. You can change everything on the next screen.</span></div>' +
@@ -73,7 +76,7 @@
       try {
         const r = await T.api('createEvent', { event: {
           title: T.$('#n-title').value, headline: T.$('#n-head').value || T.$('#n-title').value,
-          closeAt: T.$('#n-close').value, startAt: T.$('#n-start').value, vibe: 0, menu: menu
+          closeAt: T.$('#n-close').value, startAt: T.$('#n-start').value, vibe: 0, menu: menu, settings: { festive: T.$('#n-fest').value }
         } });
         location.href = 'menu.html?event=' + encodeURIComponent(r.id) + '&fresh=1';
       } catch (err) { T.toast(err.message, true); btn.disabled = false; btn.textContent = 'Create & build the menu'; }
@@ -286,11 +289,14 @@
       '<div class="field"><label for="c-head">Headline</label><input class="input" id="c-head" maxlength="140" value="' + T.esc(ev.headline) + '"><span class="muted" style="font-size:12px">Put *stars* around words to make them pop.</span></div>' +
       '<div class="field"><label for="c-close">Orders close</label><input class="input" type="datetime-local" id="c-close" value="' + T.esc(ev.closeAt) + '"></div>' +
       '<div class="field"><label for="c-start">Party starts</label><input class="input" type="datetime-local" id="c-start" value="' + T.esc(ev.startAt) + '"></div>' +
-      '<div class="stack" style="gap:8px"><div class="row between"><span class="label">Party vibe</span><span class="muted" style="font-size:13px;font-weight:600" id="vibe-name">' + T.esc(T.vibes[S.vibe][0]) + '</span></div>' +
-      '<div class="swatches">' + T.vibes.map((v, i) => '<button type="button" class="swatch" data-v="' + i + '" aria-label="' + T.esc(v[0]) + '" aria-pressed="' + (i === S.vibe) + '" style="background:' + v[1] + '"></button>').join('') + '</div>' +
-      '<span class="muted" style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;margin-top:6px">Preview of the team page</span>' +
+      '<div class="stack" style="gap:8px"><div class="row between"><span class="label">Festive theme</span><span class="muted" style="font-size:13px;font-weight:600" id="fest-name">' + T.esc(T.festiveOf(S.fest).label) + '</span></div>' +
+      '<div class="row" id="fest-pick" role="group" aria-label="Festive theme" style="gap:6px">' + T.festiveKeys.map((k) => '<button type="button" class="pill" data-fest="' + k + '" aria-pressed="' + (k === S.fest) + '" title="' + T.esc(T.festive[k].label) + '" style="border:1.5px solid var(--line);cursor:pointer;min-height:38px">' + T.esc(T.festive[k].icon) + ' ' + T.esc(k === 'none' ? 'None' : T.festive[k].label.split(' /')[0]) + '</button>').join('') + '</div>' +
+      '<span class="muted" style="font-size:12px">Adds festive colours, animations and a greeting to the team page.</span></div>' +
+      '<div class="stack" style="gap:8px" id="vibe-wrap"' + (S.fest !== 'none' ? ' hidden' : '') + '><div class="row between"><span class="label">Party vibe</span><span class="muted" style="font-size:13px;font-weight:600" id="vibe-name">' + T.esc(T.vibes[S.vibe][0]) + '</span></div>' +
+      '<div class="swatches">' + T.vibes.map((v, i) => '<button type="button" class="swatch" data-v="' + i + '" aria-label="' + T.esc(v[0]) + '" aria-pressed="' + (i === S.vibe) + '" style="background:' + v[1] + '"></button>').join('') + '</div></div>' +
+      '<div class="stack" style="gap:8px"><span class="muted" style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;margin-top:6px">Preview of the team page</span>' +
       '<div class="vibe-preview"><span aria-hidden="true" style="position:absolute;top:10px;right:16px;width:10px;height:14px;background:var(--c1);transform:rotate(25deg)"></span><span aria-hidden="true" style="position:absolute;top:34px;right:46px;width:8px;height:8px;border-radius:50%;background:var(--c2)"></span>' +
-      '<span style="align-self:flex-start;background:var(--c2);color:var(--ink);font-family:var(--display);font-weight:600;font-size:11px;padding:3px 10px;border-radius:999px;transform:rotate(-2deg)">It’s party o’clock!</span>' +
+      '<span id="prev-sticker" style="align-self:flex-start;background:var(--c2);color:var(--ink);font-family:var(--display);font-weight:600;font-size:11px;padding:3px 10px;border-radius:999px;transform:rotate(-2deg)">' + T.esc(T.festiveOf(S.fest).sticker || 'It’s party o’clock!') + '</span><span id="prev-icon" aria-hidden="true" style="position:absolute;bottom:12px;right:16px;font-size:34px">' + T.esc(S.fest !== 'none' ? T.festiveOf(S.fest).icon : '') + '</span>' +
       '<span style="font-family:var(--display);font-weight:700;font-size:19px;line-height:1.15;max-width:230px" id="prev-head"></span>' +
       '<span style="align-self:flex-start;background:var(--c1);color:var(--ink);font-family:var(--display);font-weight:600;font-size:13px;padding:7px 14px;border-radius:999px">Count me in!</span></div></div>' +
       '<div class="stack" style="gap:0">' + tog('allowGuests', 'Let people add guests') +
@@ -317,9 +323,19 @@
     prev();
     T.$('#c-head').addEventListener('input', prev);
     T.$$('#cust .swatch').forEach((b) => b.addEventListener('click', () => {
-      S.vibe = Number(b.dataset.v); T.applyVibe(S.vibe);
+      S.vibe = Number(b.dataset.v); T.applyTheme(S.fest, S.vibe);
       T.$$('#cust .swatch').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
       T.$('#vibe-name').textContent = T.vibes[S.vibe][0];
+    }));
+    T.$$('#fest-pick [data-fest]').forEach((b) => b.addEventListener('click', () => {
+      S.fest = b.dataset.fest; S.dirty = true;
+      T.$$('#fest-pick [data-fest]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      const f = T.festiveOf(S.fest);
+      T.$('#fest-name').textContent = f.label;
+      T.$('#vibe-wrap').hidden = S.fest !== 'none';
+      T.$('#prev-sticker').textContent = f.sticker || 'It’s party o’clock!';
+      T.$('#prev-icon').textContent = S.fest !== 'none' ? f.icon : '';
+      T.applyTheme(S.fest, S.vibe); T.fxStart(S.fest, 0.3);
     }));
     T.$$('#cust .toggle').forEach((b) => b.addEventListener('click', () => b.setAttribute('aria-checked', String(b.getAttribute('aria-checked') !== 'true'))));
     const gm = T.$('#c-gmode'); gm.addEventListener('change', () => { T.$('#c-gallow-wrap').hidden = gm.value !== 'chosen'; });
@@ -329,6 +345,7 @@
       const btn = T.$('#cust .btn-lime'); btn.disabled = true; btn.textContent = 'Saving…';
       const settings = {}; T.$$('#cust .toggle').forEach((b) => { settings[b.dataset.k] = b.getAttribute('aria-checked') === 'true'; });
       settings.guestLimit = Number(T.$('#c-glimit').value);
+      settings.festive = S.fest;
       settings.guestCap = T.$('#c-gcap').value === '' ? 0 : Number(T.$('#c-gcap').value);
       settings.guestMode = T.$('#c-gmode').value;
       settings.guestAllow = T.$$('#c-gallow [data-allow]').filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.allow);
