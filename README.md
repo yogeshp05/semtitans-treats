@@ -27,7 +27,7 @@ Do steps 1–5 while signed in as **yogesh@semtitans.com**, so the sheet and scr
 2. Open **APIs & Services → OAuth consent screen**. Choose **Internal** (only Semtitans accounts can sign in), set the app name to *Semtitans Treats*, and set the support email to yours. Save.
 3. Open **APIs & Services → Credentials → Create credentials → OAuth client ID**.
    - Application type: **Web application**
-   - Authorized JavaScript origins: `https://yogeshp05.github.io` (add `http://localhost:8787` too if you want to test locally)
+   - Authorized JavaScript origins: `https://treats.semtitans.com` and `https://yogeshp05.github.io` (add `http://localhost:8787` too if you want to test locally)
    - No redirect URIs are needed.
 4. Copy the **Client ID**. It ends in `.apps.googleusercontent.com`.
 
@@ -50,7 +50,7 @@ Commit the change. Neither value is a secret.
 ### 5. Turn on GitHub Pages
 In this repo, go to **Settings → Pages → Build and deployment**, choose **Deploy from a branch**, then **main** and **/ (root)**, and save. After a minute the site is live at:
 
-**https://yogeshp05.github.io/semtitans-treats/**
+**https://treats.semtitans.com** (the old yogeshp05.github.io/semtitans-treats link redirects here)
 
 Share that link in Google Chat. Everyone signs in with their work Google account, and new people are added as Members automatically the first time they sign in.
 
