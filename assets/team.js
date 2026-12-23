@@ -186,17 +186,17 @@
     const gf = T.$('#guest-form');
     const g = d.guests || { allowed: false, used: 0, limit: 1 };
     const canAdd = g.allowed && !ev.closed;
-    gf.hidden = !(canAdd && g.used < g.limit);
+    gf.hidden = !(canAdd && !g.full && !g.overLimit);
     const gn = T.$('#guest-note');
-    gn.hidden = !(canAdd && g.used >= g.limit);
-    T.$('#guest-hint').textContent = 'Only for real guests joining us. ' + (g.limit === 1 ? 'One guest per person.' : 'Up to ' + g.limit + ' guests per person.') + ' The host can remove guests.';
-    gn.textContent = g.limit === 1 ? 'You’ve added your guest for this party.' : 'You’ve added your ' + g.limit + ' guests for this party.';
+    gn.hidden = !(canAdd && (g.full || g.overLimit));
+    gn.textContent = g.full ? 'The guest list for this party is full.' : g.limit === 1 ? 'You’ve added your guest for this party.' : 'You’ve added your ' + g.limit + ' guests for this party.';
+    T.$('#guest-hint').textContent = 'Only for real guests joining us. ' + (g.host ? 'As host, you can add guests any time.' : (g.limit === 1 ? 'One guest per person.' : 'Up to ' + g.limit + ' guests per person.') + (g.cap ? ' ' + Math.max(0, g.cap - g.count) + ' of ' + g.cap + ' guest spots left.' : '') + ' The host can remove guests.');
     T.$('#board').innerHTML = list.map((r) => {
       const sum = summary(r.picks);
       const cls = sum ? (sum === 'Skipping' ? 'p skip' : 'p') : 'p wait';
       const tag = r.key === u.email ? 'You' : r.guest && r.owner === u.email ? 'Your guest' : '';
       const inner = '<span class="avatar" style="background:' + T.avatarColor(r.key) + '">' + T.esc(T.initials(r.name)) + '</span>' +
-        '<span class="t"><span class="n">' + T.esc(r.name) + (r.guest ? ' (guest)' : '') + '</span><span class="' + cls + '">' + T.esc(sum || 'Still deciding…') + (sum && r.pickedBy ? ' · by ' + T.esc(r.pickedBy) : '') + '</span></span>' +
+        '<span class="t"><span class="n">' + T.esc(r.name) + (r.guest ? ' (guest)' : r.noAccount ? ' (no company account)' : '') + '</span><span class="' + cls + '">' + T.esc(sum || 'Still deciding…') + (sum && r.pickedBy ? ' · by ' + T.esc(r.pickedBy) : '') + '</span></span>' +
         (tag ? '<span class="youtag">' + tag + '</span>' : (r.editable ? '<span class="youtag" style="background:var(--sun)">' + (sum ? 'Edit' : 'Pick') + '</span>' : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#8FA8AE" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Locked"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>'));
       return r.editable
         ? '<button type="button" class="bcard' + (r.mine ? ' mine' : '') + '" data-key="' + T.esc(r.key) + '" aria-label="Change ' + T.esc(r.name) + '’s pick">' + inner + '</button>'

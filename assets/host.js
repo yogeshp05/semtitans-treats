@@ -154,7 +154,7 @@
             '<div class="card-ink stack" style="gap:12px"><div class="row between"><h2 style="font-size:22px">Order list</h2><button class="btn btn-lime btn-sm" id="copy-order">Copy</button></div>' +
               '<div class="order-box" id="order-text"></div><span style="font-size:13px;color:var(--mist)">Paste it into WhatsApp for the vendor.</span></div>' +
             '<div class="card stack" style="background:#FFF1BF;gap:12px"><div class="row between"><h2 style="font-size:22px">Still deciding</h2>' + (d.pending.length ? '<button class="btn btn-ghost btn-sm" id="copy-nudge">Copy reminder</button>' : '') + '</div>' +
-              (d.pending.length ? '<div class="row" style="gap:6px">' + (d.canPickFor && d.pendingPeople.length
+              (d.pending.length || (d.pendingPeople || []).length ? '<div class="row" style="gap:6px">' + (d.canPickFor && d.pendingPeople.length
                 ? d.pendingPeople.map((p) => '<a class="pill" style="background:#fff;text-decoration:none" href="index.html?event=' + encodeURIComponent(ev.id) + '&for=' + encodeURIComponent(p.key) + '" title="Pick for ' + T.esc(p.name) + '">' + T.esc(p.name) + ' <span aria-hidden="true">→</span></a>').join('') + d.pending.filter((n) => / \(guest\)$/.test(n)).map((n) => '<span class="pill" style="background:#fff">' + T.esc(n) + '</span>').join('')
                 : d.pending.map((n) => '<span class="pill" style="background:#fff">' + T.esc(n) + '</span>').join('')) + '</div>' + (d.canPickFor ? '<span class="muted" style="font-size:13px">Busy? Tap a name to pick for them.</span>' : '') + '<div style="background:rgba(255,255,255,.7);border-radius:14px;padding:14px;font-size:14px;line-height:1.6;word-break:break-word" id="nudge-text"></div><span class="muted" style="font-size:13px">Paste it into Google Chat.</span>' : '<p style="margin:0;font-weight:600">Everyone has answered!</p>') +
             '</div>' +
@@ -239,13 +239,17 @@
     };
   }
 
+  function teamForGuests() {
+    return S.data.responses.filter((r) => !r.guest && !r.noAccount && r.key.indexOf('@') > 0).map((r) => ({ key: r.key, name: r.name })).sort((a, b) => a.name.localeCompare(b.name));
+  }
+
   /* ───── guests ───── */
   function guestsHtml() {
     const d = S.data, ev = d.event;
     if (!ev.can.orders) return '';
     const gs = d.responses.filter((r) => r.guest);
     const head = '<div class="row between"><div class="stack" style="gap:2px"><h2 style="font-size:22px">Guests</h2><span class="muted" style="font-size:13px">' +
-      (ev.settings.allowGuests ? 'People can add ' + (ev.settings.guestLimit > 1 ? 'up to ' + ev.settings.guestLimit + ' guests' : 'one guest') + ' each. Removed guests can’t be added back by the same person.' : 'Guests are turned off for this party, so they’re hidden and not in the order. Turn them back on in Customize.') + '</span></div>' +
+      (ev.settings.allowGuests ? ({ everyone: 'Everyone', chosen: 'Only ' + ((ev.settings.guestAllow || []).length) + ' chosen people', host: 'Only hosts' }[ev.settings.guestMode || 'everyone']) + ' can add guests' + (ev.settings.guestMode === 'host' ? '' : ' (' + (ev.settings.guestLimit > 1 ? 'up to ' + ev.settings.guestLimit : 'one') + ' each)') + '. ' + (Number(ev.settings.guestCap) > 0 ? gs.length + ' of ' + ev.settings.guestCap + ' guest spots used. ' : 'No total limit. ') + 'Change this in Customize.' : 'Guests are turned off for this party, so they’re hidden and not in the order. Turn them back on in Customize.') + '</span></div>' +
       (gs.length && ev.settings.allowGuests ? '<button class="btn btn-danger btn-sm" id="rm-all-guests">Remove all guests</button>' : '') + '</div>';
     if (!ev.settings.allowGuests) return '<div class="card stack" style="gap:10px">' + head + '</div>';
     const rows = gs.map((r) => {
@@ -290,7 +294,15 @@
       '<span style="font-family:var(--display);font-weight:700;font-size:19px;line-height:1.15;max-width:230px" id="prev-head"></span>' +
       '<span style="align-self:flex-start;background:var(--c1);color:var(--ink);font-family:var(--display);font-weight:600;font-size:13px;padding:7px 14px;border-radius:999px">Count me in!</span></div></div>' +
       '<div class="stack" style="gap:0">' + tog('allowGuests', 'Let people add guests') +
-      '<div class="row between" style="min-height:44px;flex-wrap:nowrap"><label for="c-glimit" style="font-size:14px">Guests each person can add</label><select class="input" id="c-glimit" style="width:80px;height:40px">' + [1, 2, 3, 4, 5].map((n) => '<option' + (Number(st.guestLimit || 1) === n ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></div>' + tog('showBoard', 'Show the party board to everyone') + tog('autoClose', 'Close orders automatically at closing time') + tog('allowNote', 'Let people add a short note') + '</div>' +
+      '<div class="stack" id="guest-opts" style="gap:10px;padding:6px 0 10px;border-bottom:1px solid #F0F4F6">' +
+        '<div class="field"><label for="c-gmode" style="font-size:14px;font-weight:400">Who can add guests</label><select class="input" id="c-gmode" style="height:42px">' +
+          [['everyone', 'Everyone'], ['chosen', 'Only people I choose'], ['host', 'Only hosts']].map((o) => '<option value="' + o[0] + '"' + ((st.guestMode || 'everyone') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></div>' +
+        '<div class="stack" id="c-gallow-wrap" style="gap:6px"' + (st.guestMode === 'chosen' ? '' : ' hidden') + '><span style="font-size:13px" class="muted">Tap people who may add a guest:</span><div class="row" id="c-gallow" style="gap:6px;max-height:180px;overflow:auto">' +
+          teamForGuests().map((p) => '<button type="button" class="pill" data-allow="' + T.esc(p.key) + '" aria-pressed="' + ((st.guestAllow || []).indexOf(p.key) >= 0) + '" style="border:1.5px solid var(--line);cursor:pointer">' + T.esc(p.name) + '</button>').join('') + '</div></div>' +
+        '<div class="row between" style="flex-wrap:nowrap"><label for="c-gcap" style="font-size:14px">Total guests for this party <span class="muted" style="font-size:12px">(blank = no limit)</span></label><input class="input" id="c-gcap" type="number" min="0" max="500" inputmode="numeric" placeholder="∞" value="' + (Number(st.guestCap) > 0 ? Number(st.guestCap) : '') + '" style="width:80px;height:40px"></div>' +
+        '<div class="row between" style="flex-wrap:nowrap"><label for="c-glimit" style="font-size:14px">Guests each person can add</label><select class="input" id="c-glimit" style="width:80px;height:40px">' + [1, 2, 3, 4, 5].map((n) => '<option' + (Number(st.guestLimit || 1) === n ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></div>' +
+        '<span class="muted" style="font-size:12px">Hosts and admins can always add a guest.</span>' +
+      '</div>' + tog('showBoard', 'Show the party board to everyone') + tog('autoClose', 'Close orders automatically at closing time') + tog('allowNote', 'Let people add a short note') + '</div>' +
       '<button class="btn btn-lime">Save changes</button>' +
       '<button type="button" class="btn btn-danger btn-sm" id="del-ev" style="align-self:flex-start">Delete this party</button>' +
       '</form>';
@@ -310,11 +322,17 @@
       T.$('#vibe-name').textContent = T.vibes[S.vibe][0];
     }));
     T.$$('#cust .toggle').forEach((b) => b.addEventListener('click', () => b.setAttribute('aria-checked', String(b.getAttribute('aria-checked') !== 'true'))));
+    const gm = T.$('#c-gmode'); gm.addEventListener('change', () => { T.$('#c-gallow-wrap').hidden = gm.value !== 'chosen'; });
+    T.$$('#c-gallow [data-allow]').forEach((b) => b.addEventListener('click', () => { b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')); S.dirty = true; }));
     T.$('#cust').addEventListener('submit', async (e) => {
       e.preventDefault();
       const btn = T.$('#cust .btn-lime'); btn.disabled = true; btn.textContent = 'Saving…';
       const settings = {}; T.$$('#cust .toggle').forEach((b) => { settings[b.dataset.k] = b.getAttribute('aria-checked') === 'true'; });
       settings.guestLimit = Number(T.$('#c-glimit').value);
+      settings.guestCap = T.$('#c-gcap').value === '' ? 0 : Number(T.$('#c-gcap').value);
+      settings.guestMode = T.$('#c-gmode').value;
+      settings.guestAllow = T.$$('#c-gallow [data-allow]').filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.allow);
+      if (settings.guestMode === 'chosen' && !settings.guestAllow.length) { T.toast('Pick at least one person who can add guests, or choose another option.', true); btn.disabled = false; btn.textContent = 'Save changes'; return; }
       try {
         await T.api('updateEvent', { eventId: ev.id, patch: { title: T.$('#c-title').value, headline: T.$('#c-head').value, closeAt: T.$('#c-close').value, startAt: T.$('#c-start').value, vibe: S.vibe, settings: settings } });
         T.toast('Saved! The team page is updated.');

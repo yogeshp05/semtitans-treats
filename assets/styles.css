@@ -216,3 +216,4 @@ button.bcard:hover { transform: rotate(-1deg); }
   .bar-row .lbl { width: 100px; font-size: 14px; }
   .card { padding: 18px; }
 }
+.pill[aria-pressed="true"] { background: var(--ink) !important; color: #fff; border-color: var(--ink) !important; }

@@ -31,7 +31,8 @@
     const d = S.d, p = d.perms, u = d.user;
     const active = d.people.filter((x) => x.status === 'active');
     const supers = active.filter((x) => x.role === 'Super Admin');
-    const team = active.filter((x) => x.role !== 'Super Admin');
+    const team = active.filter((x) => x.role !== 'Super Admin' && !x.noAccount);
+    const noAcc = active.filter((x) => x.noAccount).sort((a, b) => String(a.name).localeCompare(String(b.name)));
     const left = d.people.filter((x) => x.status === 'left');
     const count = (r) => team.filter((x) => x.role === r).length;
     const fmap = { All: null, Admins: 'Admin', Hosts: 'Host', Members: 'Member' };
@@ -86,8 +87,13 @@
               (p.left && x.email !== u.email ? '<button type="button" class="btn btn-danger btn-sm" data-leave="' + T.esc(x.email) + '" data-name="' + T.esc(x.name) + '">Mark as left</button>' : '') + '</div></div>').join('')
               : '<p class="muted" style="margin:0">' + (team.length ? 'Nobody matches.' : 'Nobody here yet. People appear when they first sign in, or add them on the right.') + '</p>') + '</div>' +
           '</div>' +
+          '<div class="card stack" style="box-shadow:0 10px 0 #FFF1BF;gap:12px"><div class="stack" style="gap:4px"><h2>People without a company account</h2><span class="muted" style="font-size:14px">For people with no employee ID. They show up at every party automatically. They can’t sign in, so the host picks for them.</span></div>' +
+            (noAcc.length ? noAcc.map((x) => '<div class="person"><div class="who"><span class="avatar" style="background:' + T.avatarColor(x.email) + '">' + T.esc(T.initials(x.name)) + '</span><div class="stack" style="gap:0"><strong style="font-size:14px">' + T.esc(x.name) + '</strong>' + (x.note ? '<span class="muted" style="font-size:12px">' + T.esc(x.note) + '</span>' : '') + '</div></div>' +
+              (p.left ? '<button type="button" class="btn btn-danger btn-sm" data-leave="' + T.esc(x.email) + '" data-name="' + T.esc(x.name) + '" data-noacc="1">Remove</button>' : '') + '</div>').join('') : '<p class="muted" style="margin:0">Nobody yet.</p>') +
+            (p.join ? '<form class="row" id="add-noacc" style="gap:8px"><label class="sr" for="na-name">Name</label><input class="input" id="na-name" maxlength="60" placeholder="Name" required style="flex:1 1 160px"><label class="sr" for="na-note">Note</label><input class="input" id="na-note" maxlength="60" placeholder="Note, e.g. office help (optional)" style="flex:1 1 200px"><button class="btn btn-ink">Add</button></form>' : '') +
+          '</div>' +
           '<div class="card stack" style="box-shadow:0 10px 0 #F1E3E3;gap:12px"><div class="stack" style="gap:4px"><h2>Left the organisation</h2><span class="muted" style="font-size:14px">They can’t sign in and don’t appear in new events. Their past picks stay in old events.</span></div>' +
-            (left.length ? left.map((x) => '<div class="person" style="background:#F7F2F2"><div class="who"><span class="avatar" style="background:#DCE2E4;color:var(--muted)">' + T.esc(T.initials(x.name)) + '</span><div class="stack" style="gap:0"><strong style="font-size:14px;color:var(--muted)">' + T.esc(x.name) + '</strong><span class="muted" style="font-size:12px">' + T.esc(x.email) + (x.leftAt ? ' · left ' + T.esc(new Date(x.leftAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })) : '') + '</span></div></div>' +
+            (left.length ? left.map((x) => '<div class="person" style="background:#F7F2F2"><div class="who"><span class="avatar" style="background:#DCE2E4;color:var(--muted)">' + T.esc(T.initials(x.name)) + '</span><div class="stack" style="gap:0"><strong style="font-size:14px;color:var(--muted)">' + T.esc(x.name) + '</strong><span class="muted" style="font-size:12px">' + T.esc(x.noAccount ? 'No company account' : x.email) + (x.leftAt ? ' · left ' + T.esc(new Date(x.leftAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })) : '') + '</span></div></div>' +
               (p.left ? '<button type="button" class="btn btn-ghost btn-sm" data-restore="' + T.esc(x.email) + '" data-name="' + T.esc(x.name) + '">Restore</button>' : '') + '</div>').join('') : '<p class="muted" style="margin:0">Nobody here.</p>') +
           '</div>' +
         '</div>' +
@@ -107,7 +113,11 @@
     T.$$('[data-filter]').forEach((b) => b.onclick = () => { S.filter = b.dataset.filter; render(); });
     const s = T.$('#search'); s.oninput = () => { S.q = s.value; const pos = s.selectionStart; render(); const n = T.$('#search'); n.focus(); n.setSelectionRange(pos, pos); };
     T.$$('[data-role]').forEach((b) => b.onclick = () => { if (b.getAttribute('aria-pressed') === 'true') return; act('setRole', { email: b.dataset.email, role: b.dataset.role }, 'Role updated'); });
-    T.$$('[data-leave]').forEach((b) => b.onclick = () => { if (window.confirm('Mark ' + b.dataset.name + ' as left? They won’t be able to sign in.')) act('setStatus', { email: b.dataset.leave, status: 'left' }, b.dataset.name + ' marked as left'); });
+    T.$$('[data-leave]').forEach((b) => b.onclick = () => {
+      const na = b.dataset.noacc === '1';
+      if (window.confirm(na ? 'Remove ' + b.dataset.name + '? They won’t show up at new parties. You can restore them later.' : 'Mark ' + b.dataset.name + ' as left? They won’t be able to sign in.')) act('setStatus', { email: b.dataset.leave, status: 'left' }, b.dataset.name + (na ? ' removed' : ' marked as left'));
+    });
+    const na = T.$('#add-noacc'); if (na) na.onsubmit = (e) => { e.preventDefault(); const n = T.$('#na-name').value.trim(); act('addNonEmployee', { name: n, note: T.$('#na-note').value }, n + ' added'); };
     T.$$('[data-restore]').forEach((b) => b.onclick = () => act('setStatus', { email: b.dataset.restore, status: 'active' }, b.dataset.name + ' is back as a Member'));
     T.$$('.matrix .toggle[data-perm]').forEach((b) => b.onclick = () => {
       if (b.dataset.locked === 'true') return;

@@ -125,7 +125,24 @@ function setup() {
   log_('setup', 'Created the sheets and the first event');
 }
 
-function defaultSettings_() { return { allowGuests: true, guestLimit: 1, showBoard: true, autoClose: true, allowNote: true }; }
+function defaultSettings_() { return { allowGuests: true, guestLimit: 1, guestCap: 0, guestMode: 'everyone', guestAllow: [], showBoard: true, autoClose: true, allowNote: true }; }
+const isNonEmp_ = (k) => String(k).indexOf('nonemp:') === 0;
+/** Who may add a guest at this party, and whether the guest list is full. Hosts and admins always may. */
+function guestRules_(me, ev, all) {
+  const st = ev.settings, host = canManage_(me, ev, 'orders');
+  const active = all.filter((r) => isGuest_(r.key)).length;
+  const cap = Number(st.guestCap) || 0;
+  const full = cap > 0 && active >= cap;
+  const used = all.filter((r) => r.owner === me.email && (isGuest_(r.key) || isRemoved_(r.key))).length;
+  const limit = Number(st.guestLimit) || 1;
+  let who = host;
+  if (!host && st.allowGuests && can_(me, 'guest')) {
+    if (st.guestMode === 'host') who = false;
+    else if (st.guestMode === 'chosen') who = (st.guestAllow || []).indexOf(me.email) >= 0;
+    else who = true;
+  }
+  return { host: host, allowed: !!st.allowGuests && who, full: full && !host, cap: cap, count: active, used: used, limit: limit, overLimit: !host && used >= limit, mode: st.guestMode || 'everyone' };
+}
 const isGuest_ = (k) => String(k).indexOf('guest:') === 0;
 const isRemoved_ = (k) => String(k).indexOf('removed:') === 0;
 
@@ -383,7 +400,8 @@ const API = {
     const answeredKeys = {};
     cleaned.forEach((r) => { if (r.picks) answeredKeys[r.key.toLowerCase()] = 1; });
     const guests = cleaned.filter((r) => r.key.indexOf('guest:') === 0);
-    const pending = people.filter((p) => !answeredKeys[String(p.email).toLowerCase()]).map((p) => p.name || p.email)
+    // the chat reminder only names people who can read it (not those without a company account)
+    const pending = people.filter((p) => !isNonEmp_(p.email) && !answeredKeys[String(p.email).toLowerCase()]).map((p) => p.name || p.email)
       .concat(guests.filter((g) => !g.picks).map((g) => g.name + ' (guest)'));
     const pub = publicEvent_(ev, me);
     const pickFor = canManage_(me, ev, 'pickfor');
@@ -391,7 +409,7 @@ const API = {
     const showAll = (ev.settings.showBoard && perms.board) || pub.can.orders;
     const visible = cleaned.filter((r) => showAll || r.key === me.email || r.owner === me.email).map((r) => ({
       key: r.key, name: r.name, picks: r.picks, note: (pub.can.orders || r.key === me.email || r.owner === me.email) ? r.note : '',
-      guest: r.key.indexOf('guest:') === 0, owner: r.owner,
+      guest: r.key.indexOf('guest:') === 0, noAccount: isNonEmp_(r.key), owner: r.owner,
       addedBy: isGuest_(r.key) && pub.can.orders ? (nameOf[r.owner] || r.owner) : '',
       mine: r.key === me.email || (r.key.indexOf('guest:') === 0 && r.owner === me.email),
       editable: canEdit(r.key, r.owner),
@@ -402,7 +420,7 @@ const API = {
       people.forEach((p) => {
         const k = String(p.email).toLowerCase();
         if (!visible.some((v) => v.key.toLowerCase() === k)) {
-          visible.push({ key: k, name: p.name || k, picks: null, note: '', guest: false, owner: k, mine: k === me.email, editable: canEdit(k, k), pickedBy: '' });
+          visible.push({ key: k, name: p.name || k, picks: null, note: '', guest: false, noAccount: isNonEmp_(k), owner: k, mine: k === me.email, editable: canEdit(k, k), pickedBy: '' });
         }
       });
     }
@@ -413,7 +431,7 @@ const API = {
       pendingPeople: pickFor ? people.filter((p) => !answeredKeys[String(p.email).toLowerCase()]).map((p) => ({ key: String(p.email).toLowerCase(), name: p.name || p.email })) : [],
       canPickFor: pickFor,
       responses: visible,
-      guests: { allowed: !!ev.settings.allowGuests && perms.guest, limit: Number(ev.settings.guestLimit) || 1, used: myGuestsUsed }
+      guests: guestRules_(me, ev, all)
     };
   },
 
@@ -461,12 +479,12 @@ const API = {
       const ev = getEvent_(b.eventId);
       if (ev.closed) throw fail_('closed', 'Orders are closed for this event.');
       if (!ev.settings.allowGuests) throw fail_('forbidden', 'The host turned off guests for this event.');
-      require_(me, 'guest');
       const name = clean_(b.name, 60);
       if (!name) throw fail_('bad_request', 'Type your guest’s name.');
-      const limit = Number(ev.settings.guestLimit) || 1;
-      const used = responses_(ev.id).filter((r) => r.owner === me.email && (isGuest_(r.key) || isRemoved_(r.key))).length;
-      if (used >= limit) throw fail_('limit', limit === 1 ? 'You’ve already added your guest for this party.' : 'You’ve already added ' + limit + ' guests for this party.');
+      const g = guestRules_(me, ev, responses_(ev.id));
+      if (!g.allowed) throw fail_('forbidden', g.mode === 'host' ? 'Only the host can add guests to this party.' : 'Only people the host chose can add guests to this party.');
+      if (g.full) throw fail_('full', 'The guest list for this party is full.');
+      if (g.overLimit) throw fail_('limit', g.limit === 1 ? 'You’ve already added your guest for this party.' : 'You’ve already added ' + g.limit + ' guests for this party.');
       const key = 'guest:' + newId_();
       append_('Responses', { eventId: ev.id, key: key, name: name, owner: me.email, picks: '', note: '', updatedAt: new Date().toISOString() });
       return { key: key, name: name };
@@ -573,7 +591,7 @@ const API = {
       .concat(Object.keys(SUPER_ONLY).map((k) => ({ id: k, label: SUPER_ONLY[k].label, group: SUPER_ONLY[k].group, on: [0, 0, 0], lock: [1, 1, 1], superOn: true })));
     const people = rows_('People').map((p) => ({
       email: String(p.email).toLowerCase(), name: p.name, role: CONFIG.SUPER_ADMINS[String(p.email).toLowerCase()] ? SUPER : (ROLES.indexOf(p.role) >= 0 ? p.role : 'Member'),
-      status: p.status === 'left' ? 'left' : 'active', leftAt: p.leftAt
+      status: p.status === 'left' ? 'left' : 'active', leftAt: p.leftAt, noAccount: isNonEmp_(p.email), note: isNonEmp_(p.email) ? (p.addedAt && String(p.addedAt).indexOf('|') > 0 ? String(p.addedAt).split('|')[1] : '') : ''
     }));
     Object.keys(CONFIG.SUPER_ADMINS).forEach((e) => { if (!people.some((p) => p.email === e)) people.push({ email: e, name: CONFIG.SUPER_ADMINS[e], role: SUPER, status: 'active', leftAt: '' }); });
     const log = perms.log ? rows_('Log').slice(-40).reverse().map((l) => ({ time: l.time, actor: l.actor, action: l.action })) : [];
@@ -599,9 +617,25 @@ const API = {
     });
   },
 
+  /** People without a company account (no employee ID). They can't sign in; hosts pick for them. */
+  addNonEmployee: function (me, b) {
+    require_(me, 'join', 'You can’t add people.');
+    return withLock_(() => {
+      const name = clean_(b.name, 60);
+      const note = clean_(b.note, 60).replace(/\|/g, '/');
+      if (!name) throw fail_('bad_request', 'Type their name.');
+      if (rows_('People').some((p) => isNonEmp_(p.email) && p.status !== 'left' && String(p.name).toLowerCase() === name.toLowerCase())) throw fail_('bad_request', name + ' is already on the list.');
+      const key = 'nonemp:' + newId_();
+      append_('People', { email: key, name: name, role: 'Member', status: 'active', leftAt: '', addedAt: new Date().toISOString() + (note ? '|' + note : '') });
+      log_(me.email, 'added ' + name + ' (no company account)' + (note ? ', ' + note : ''));
+      return { key: key, name: name };
+    });
+  },
+
   setRole: function (me, b) {
     return withLock_(() => {
       const email = String(b.email || '').toLowerCase();
+      if (isNonEmp_(email)) throw fail_('bad_request', 'People without a company account can’t sign in, so they don’t have a role.');
       const role = String(b.role || '');
       if (CONFIG.SUPER_ADMINS[email]) throw fail_('forbidden', 'Super Admins can’t be changed here.');
       if (ROLES.indexOf(role) < 0) throw fail_('bad_request', 'Pick Member, Host or Admin.');
@@ -629,7 +663,7 @@ const API = {
       const left = b.status === 'left';
       if (!left && p.role === 'Admin' && !me.isSuper) throw fail_('forbidden', 'Only Super Admins can restore an Admin.');
       update_('People', p._row, left ? { status: 'left', leftAt: new Date().toISOString() } : { status: 'active', leftAt: '', role: 'Member' });
-      log_(me.email, (left ? 'marked ' + p.name + ' as left' : 'restored ' + p.name + ' as a Member'));
+      log_(me.email, (left ? (isNonEmp_(email) ? 'removed ' + p.name + ' (no company account)' : 'marked ' + p.name + ' as left') : 'restored ' + p.name + (isNonEmp_(email) ? '' : ' as a Member')));
       return { status: left ? 'left' : 'active' };
     });
   },
@@ -655,5 +689,8 @@ function pickSettings_(s) {
   const out = {};
   if (s && typeof s === 'object') ['allowGuests', 'showBoard', 'autoClose', 'allowNote'].forEach((k) => { if (s[k] !== undefined) out[k] = !!s[k]; });
   if (s && s.guestLimit !== undefined) out.guestLimit = Math.max(1, Math.min(5, Number(s.guestLimit) || 1));
+  if (s && s.guestCap !== undefined) out.guestCap = Math.max(0, Math.min(500, Math.floor(Number(s.guestCap) || 0)));
+  if (s && s.guestMode !== undefined) out.guestMode = ['everyone', 'chosen', 'host'].indexOf(s.guestMode) >= 0 ? s.guestMode : 'everyone';
+  if (s && Array.isArray(s.guestAllow)) out.guestAllow = s.guestAllow.map((e) => String(e).toLowerCase().trim()).filter((e) => e.endsWith('@' + CONFIG.ALLOWED_DOMAIN)).slice(0, 200);
   return out;
 }
