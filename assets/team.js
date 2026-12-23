@@ -45,6 +45,10 @@
       const fxSig = fk + '|' + (st.fx !== false);
       if (S.fxKey !== fxSig) { S.fxKey = fxSig; T.fxStart(fk, 1, st.fx !== false); }
       S.games = st.games !== false;
+      // 3D festive corner
+      const sc = st.scene3d !== false && T.scene3dFor(fk);
+      T.$('#corner').hidden = !sc;
+      if (sc) { T.$('#corner-title').textContent = sc.title; T.$('#corner-sub').textContent = sc.sub; T.scene3d(T.$('#corner-stage'), fk); } else T.scene3dStop();
       renderFun();
       renderHero();
       const forKey = !quiet && T.param('for');

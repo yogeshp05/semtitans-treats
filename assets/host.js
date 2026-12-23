@@ -283,7 +283,7 @@
   /* ───── customize ───── */
   function customizeHtml() {
     const ev = S.data.event, st = ev.settings;
-    const tog = (k, label) => '<button type="button" class="toggle" role="switch" data-k="' + k + '" aria-checked="' + (k === 'fx' || k === 'games' ? st[k] !== false : !!st[k]) + '"><span>' + label + '</span><span class="switch" aria-hidden="true"></span></button>';
+    const tog = (k, label) => '<button type="button" class="toggle" role="switch" data-k="' + k + '" aria-checked="' + (k === 'fx' || k === 'games' || k === 'scene3d' ? st[k] !== false : !!st[k]) + '"><span>' + label + '</span><span class="switch" aria-hidden="true"></span></button>';
     const base = T.themeColors(S.fest, S.vibe), col = (k) => (T.isHex(S.colors[k]) ? S.colors[k] : null);
     const colorRow = (k, label, val) => '<label class="row between" style="flex-wrap:nowrap;min-height:44px;font-size:14px"><span>' + label + '</span><input type="color" data-col="' + k + '" value="' + val + '" style="width:52px;height:36px;border:1.5px solid var(--line);border-radius:10px;padding:2px;background:#fff;cursor:pointer"></label>';
     return '<form class="card stack" id="cust" style="box-shadow:0 10px 0 #FFE3EE;gap:16px">' +
@@ -295,7 +295,7 @@
       '<div class="stack" style="gap:8px"><div class="row between"><span class="label">Festive theme</span><span class="muted" style="font-size:13px;font-weight:600" id="fest-name">' + T.esc(T.festiveOf(S.fest).label) + '</span></div>' +
       '<label class="sr" for="c-fest">Festive theme</label><select class="input" id="c-fest" style="height:46px">' + T.festiveOptions(S.fest) + '</select>' +
       '<span class="muted" style="font-size:12px">Adds the festival’s colours, animations, greeting and game to the team page.</span>' +
-      tog('fx', 'Festive animations') + tog('games', 'Games (spin, catch, scratch card)') + '</div>' +
+      tog('fx', 'Festive animations') + tog('scene3d', '3D festive corner') + tog('games', 'Games (spin, catch, scratch card)') + '</div>' +
       '<div class="stack" style="gap:8px" id="vibe-wrap"' + (S.fest !== 'none' ? ' hidden' : '') + '><div class="row between"><span class="label">Party vibe</span><span class="muted" style="font-size:13px;font-weight:600" id="vibe-name">' + T.esc(T.vibes[S.vibe][0]) + '</span></div>' +
       '<div class="swatches">' + T.vibes.map((v, i) => '<button type="button" class="swatch" data-v="' + i + '" aria-label="' + T.esc(v[0]) + '" aria-pressed="' + (i === S.vibe) + '" style="background:' + v[1] + '"></button>').join('') + '</div></div>' +
       '<details id="colors" class="stack"' + (Object.keys(S.colors).length ? ' open' : '') + ' style="border-top:1px solid #F0F4F6;padding-top:8px"><summary style="cursor:pointer;font-weight:600;font-size:14px;min-height:36px;display:flex;align-items:center">Colours <span class="muted" style="font-weight:400;margin-left:6px">(optional)</span></summary>' +
