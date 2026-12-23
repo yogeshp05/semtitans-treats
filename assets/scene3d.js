@@ -2,7 +2,7 @@
  * three.js and the scenes (assets/scenes3d.js) load only when the corner is about to be seen. */
 (function () {
   const LIB = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
-  const PACK = 'assets/scenes3d.js?v=13';
+  const PACK = 'assets/scenes3d.js?v=14';
   const rnd = (a, b) => a + Math.random() * (b - a);
 
   // Titles and hints, so the section can show before the 3D part loads.

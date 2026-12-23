@@ -113,7 +113,7 @@
 
   /* ───────── New Year: clock tower countdown + fireworks over the city ───────── */
   S.newyear = {
-    cam: { dist: 36, pitch: 0.16, target: [0, 10, 0], spin: 0.0008 },
+    cam: { dist: 38, pitch: 0.14, target: [0, 11, 0], spin: 0.0008 },
     build: function (THREE, scene, k) {
       k.sky(0x0A1430, 0x0A1430, 40, 110); k.stars(500); k.hemi.intensity = 0.45; k.sun.intensity = 0.35;
       ground(k, 0x18263A, 40);
@@ -151,7 +151,7 @@
         k.mesh(new THREE.BoxGeometry(0.08, 1.15, 0.03), k.basic(0xC0392B), 0, 0.52, 0, mn);
         hands.push([hr, mn]);
       });
-      const big = k.label('3', 5, '#FFD23F'); big.position.set(0, 21.5, 0); big.visible = false;
+      const big = k.label('3', 5, '#FFD23F'); big.position.set(0, 23, 0); big.visible = false;
       let lastStep = -1, nextAuto = 2;
       const launch = (x, z, h) => k.rocket(new THREE.Vector3(x, 0.5, z), new THREE.Vector3(x + k.rnd(-2, 2), h, z + k.rnd(-2, 2)));
       return {
@@ -169,7 +169,7 @@
           if (step !== lastStep) {
             lastStep = step;
             if (step < 3) { big.visible = true; big.userData.draw(String(3 - step), '#FFD23F'); big.scale.set(10, 5, 1); }
-            else if (step === 3) { big.userData.draw('Happy ' + nextYear() + '!', '#FFFFFF'); big.scale.set(14, 7, 1); for (let i = 0; i < 7; i++) setTimeout(() => launch(k.rnd(-14, 14), k.rnd(-14, 14), k.rnd(16, 24)), i * 180); k.say('Happy New Year! 🥳', 3500); }
+            else if (step === 3) { big.userData.draw('Happy ' + nextYear() + '!', '#FFFFFF'); big.scale.set(12, 6, 1); for (let i = 0; i < 7; i++) setTimeout(() => launch(k.rnd(-14, 14), k.rnd(-14, 14), k.rnd(16, 24)), i * 180); }
             else if (step === 10) big.visible = false;
           }
           if (step < 3) { const f = cyc - step; big.material.opacity = 1 - f * 0.6; big.scale.set(10 + f * 3, 5 + f * 1.5, 1); } else big.material.opacity = 1;

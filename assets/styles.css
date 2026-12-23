@@ -250,7 +250,7 @@ button.bcard:hover { transform: rotate(-1deg); }
 /* 3D festive corner */
 .corner-stage { position: relative; height: min(520px, 68vh); border-radius: 24px; overflow: hidden; background: #0B1B20; touch-action: none; cursor: grab; box-shadow: 0 20px 50px rgba(0,0,0,.35); }
 .corner-stage canvas { display: block; }
-.corner-msg { position: absolute; left: 50%; top: 16px; transform: translateX(-50%); background: var(--c1-fill, var(--c1)); color: var(--c1-ink); font-weight: 700; padding: 8px 16px; border-radius: 999px; opacity: 0; transition: opacity .3s; font-size: 14px; white-space: nowrap; z-index: 2; pointer-events: none; }
+.corner-msg { position: absolute; left: 50%; bottom: 16px; max-width: calc(100% - 32px); overflow: hidden; text-overflow: ellipsis; transform: translateX(-50%); background: var(--c1-fill, var(--c1)); color: var(--c1-ink); font-weight: 700; padding: 8px 16px; border-radius: 999px; opacity: 0; transition: opacity .3s; font-size: 14px; white-space: nowrap; z-index: 2; pointer-events: none; }
 .corner-start { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: #fff; text-align: center; padding: 20px; }
 
 .sticker.greet-in::after { content: '✨'; position: absolute; right: -14px; top: -12px; font-size: 18px; animation: twinkle 1.6s ease-in-out 3; }
