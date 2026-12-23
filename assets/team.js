@@ -85,7 +85,10 @@
       ? T.esc(host) + ' is hosting <strong>' + T.esc(ev.title) + '</strong>. Orders are closed now' + (start ? '. See you at <strong>' + T.esc(start) + '</strong>!' : '.')
       : T.esc(host) + ' is hosting <strong>' + T.esc(ev.title) + '</strong>. Pick from the menu' + (close ? ' before <strong>' + T.esc(close) + '</strong>' : '') + '.' + (start ? ' We eat at <strong>' + T.esc(start) + '</strong>.' : '');
     const ft = T.festiveOf(ev.settings.festive);
-    T.$('#sticker').textContent = ev.closed ? 'Orders are closed' : (ft.sticker || 'It’s party o’clock!');
+    const greet = (ev.settings.greeting || '').trim() || T.greetingFor(ev.settings.festive);
+    const stk = T.$('#sticker');
+    if (stk.textContent !== greet) { stk.textContent = greet; stk.classList.remove('greet-in'); void stk.offsetWidth; stk.classList.add('greet-in'); }
+    T.$('#status-pill').hidden = !ev.closed;
     T.$('#badge-deco').textContent = ft.badge || '';
     T.$('#badge-wrap').hidden = false;
     T.$('#answered').textContent = d.answered;

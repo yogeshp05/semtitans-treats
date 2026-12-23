@@ -26,6 +26,18 @@
   T.contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
   T.inkOn = (bg) => (T.contrast(bg, '#FFFFFF') >= T.contrast(bg, '#1A353C') ? '#FFFFFF' : '#1A353C');
   T.isHex = (v) => /^#[0-9a-f]{6}$/i.test(String(v || ''));
+  const mixBlack = (hex, k) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.substr(i, 2), 16) * (1 - k)).toString(16).padStart(2, '0')).join('').toUpperCase();
+  /** Text colour for a coloured pill or button, and the fill to put behind it.
+   *  Mid-tone colours (red, green, pink…) get white text on a slightly deeper shade so it reads clearly. */
+  T.inkPair = (c, forced) => {
+    if (T.isHex(forced)) return { ink: forced, fill: c };
+    if (T.contrast(c, '#FFFFFF') >= 2.6) {
+      let f = c, k = 0;
+      while (T.contrast(f, '#FFFFFF') < 4.5 && k < 0.6) { k += 0.04; f = mixBlack(c, k); }
+      return { ink: '#FFFFFF', fill: f };
+    }
+    return { ink: '#1A353C', fill: c };
+  };
   /** Sets every colour the pages use. Missing values fall back to the brand defaults. */
   T.applyColors = (c) => {
     const r = document.documentElement.style;
@@ -33,7 +45,9 @@
     const bg = T.isHex(c.bg) ? c.bg : '#1A353C';
     const fg = T.isHex(c.fg) ? c.fg : T.inkOn(bg);
     r.setProperty('--c1', c1); r.setProperty('--c2', c2);
-    r.setProperty('--c1-ink', T.inkOn(c1)); r.setProperty('--c2-ink', T.inkOn(c2));
+    const p1 = T.inkPair(c1, c.c1ink), p2 = T.inkPair(c2, c.c2ink);
+    r.setProperty('--c1-ink', p1.ink); r.setProperty('--c1-fill', p1.fill);
+    r.setProperty('--c2-ink', p2.ink); r.setProperty('--c2-fill', p2.fill);
     r.setProperty('--page-bg', bg); r.setProperty('--page-fg', fg);
     r.setProperty('--page-muted', fg === '#FFFFFF' || T.contrast(fg, '#FFFFFF') < 1.5 ? 'rgba(255,255,255,.82)' : 'rgba(26,53,60,.78)');
     // highlighted words: use the accent only where it is readable on the background

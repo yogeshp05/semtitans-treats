@@ -65,6 +65,8 @@
   };
   Object.keys(extra).forEach((k) => Object.assign(T.festive[k], extra[k]));
   T.festiveKeys = Object.keys(T.festive);
+  /** The festival's default greeting; hosts can write their own. */
+  T.greetingFor = (k) => { const f = T.festive[k]; if (!f || k === 'none') return 'It’s party o’clock!'; return f.banner || (f.sticker + ' ' + f.icon); };
   T.festiveOf = (k) => T.festive[k] || T.festive.none;
   T.festiveGroups = [
     ['No theme', ['none']],
@@ -240,11 +242,6 @@
       const cols = ['#FF9933', '#FFFFFF', '#138808'], h = 9;
       cols.forEach((c, ci) => { ctx.globalAlpha = 0.85; ctx.fillStyle = c; ctx.beginPath(); for (let x = 0; x <= W; x += 10) { const y = 6 + ci * h + Math.sin(x / 70 + t * 2) * 5; if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); } for (let x = W; x >= 0; x -= 10) ctx.lineTo(x, 6 + (ci + 1) * h + Math.sin(x / 70 + t * 2) * 5); ctx.fill(); });
       const cx = W / 2, cy = 6 + 1.5 * h + Math.sin(cx / 70 + t * 2) * 5; ctx.globalAlpha = 1; ctx.strokeStyle = '#000080'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(cx, cy, 4, 0, 6.283); ctx.stroke();
-    }
-    if (theme.banner && t < 6) {
-      // a short greeting floats in when the page opens
-      ctx.globalAlpha = t < 1 ? t : t > 5 ? 6 - t : 1; ctx.fillStyle = '#FFFFFF'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.font = '700 ' + Math.min(44, W / 18) + 'px Fredoka, sans-serif'; ctx.fillText(theme.banner, W / 2, H * 0.12 + (1 - Math.min(1, t)) * 20);
     }
     ctx.globalAlpha = 1;
   }
